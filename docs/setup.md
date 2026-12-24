@@ -23,18 +23,17 @@ Don't commit the file with your real password in it.
 
 Copy `.env.example` to `.env` and enter the database address and password.
 
-## 3. Run it (from Feature 1 onward)
+## 3. Run it
 
-The app has no code yet, so these steps will not work until Feature 1.
-
-**Docker**
+In the project folder, on the Debian server:
 
 ```
+mkdir -p data
 sudo chown 1082 data
 docker compose up -d --build
 ```
 
-Then open `http://YOUR_SERVER:8082`.
+Then open `http://YOUR_SERVER:8082`. If the page says the database isn't available, open Admin, enter the database location and choose "Test and switch".
 
 **LXC**
 
@@ -47,3 +46,20 @@ The simplest way is a Debian LXC container with Docker installed inside it (on P
 | Address | 192.168.1.59 |
 | Port | 10001 |
 | Adapter serial settings | 9600 baud, 7 data bits, even parity |
+
+The adapter accepts one connection at a time, so close any other BetaBrite program before you send.
+
+### First test
+
+1. On the Signs page, add your sign with the address and port above.
+2. Choose "Test connection". This only reads from the sign.
+3. On the Messages page, type a short text and choose "Save and send". This replaces the message in the sign's file A.
+
+| Result | What to check |
+| --- | --- |
+| Confirmed | The sign reported that it received the message without errors. |
+| Sent, unconfirmed | The sign didn't answer. Look at the sign. If the text is there, sending works. If not, check the adapter's serial settings and the cable. |
+| Failed, no answer or refused | Check the address and port, and close other programs that use the sign. |
+| Failed, sign did not accept the command | Use "Set up memory" on the Signs page. It erases everything stored on the sign. |
+
+If something goes wrong, the Update log page has the details, and so does `data/logs/blink.log`.

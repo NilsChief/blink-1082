@@ -2,7 +2,7 @@
 
 A web app for managing BetaBrite LED signs on your own network: messages, pictures, effects, live data modules, alerts and a preview.
 
-**Status: scaffold.** This repository has the folders, configuration files and database only. The app does not start yet. That comes with Feature 1.
+**Status: Feature 1.** You can add signs, test the connection, write text messages with a live preview, send them, see every update in a log, and manage the app's look and database from the Admin page. Pictures, all effects, modules, alerts and schedules come next.
 
 ## Layout
 
@@ -16,3 +16,12 @@ A web app for managing BetaBrite LED signs on your own network: messages, pictur
 | `docs/` | Setup notes |
 
 Start with [docs/setup.md](docs/setup.md).
+
+## Development
+
+```
+cd backend && pip install -r requirements-dev.txt && python -m pytest && ruff check .
+cd frontend && npm ci && npm run build
+```
+
+To try the app without a sign, add a sign with the connection "Simulator". To test over the network, run a stand-in sign with `python -m app.transport.simulator --port 10001` in `backend/`.
