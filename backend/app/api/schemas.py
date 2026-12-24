@@ -55,7 +55,8 @@ class SignOut(BaseModel):
 
 
 class MessageIn(BaseModel):
-    name: Name
+    # Left empty, the message is named after its text.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
     text: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT)]
     color: Color = "green"
     display_mode: Mode = "rotate"

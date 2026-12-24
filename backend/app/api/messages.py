@@ -2,6 +2,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.tables import Message, Sign
 from ..protocol.commands import write_text
@@ -11,6 +12,18 @@ from .deps import Session, Signs, find
 from .schemas import MessageIn, MessageOut, PreviewIn, SendIn
 
 router = APIRouter(tags=["messages"])
+
+
+async def _free_name(session: AsyncSession, text: str, own_id: int | None) -> str:
+    """A name taken from the text, with a number added if another message has it."""
+    base = " ".join(text.split())[:40].strip() or "Untitled"
+    name, number = base, 2
+    # Ask the database, because it ignores case and accents and treats all emoji as equal.
+    while (
+        owner := await session.scalar(select(Message.id).where(Message.name == name))
+    ) is not None and owner != own_id:
+        name, number = f"{base} ({number})", number + 1
+    return name
 
 
 def _apply(message: Message, data: MessageIn) -> Message:
@@ -42,6 +55,7 @@ async def list_messages(session: Session) -> list[MessageOut]:
 
 @router.post("/messages", status_code=201)
 async def add_message(data: MessageIn, session: Session) -> MessageOut:
+    data.name = data.name or await _free_name(session, data.text, None)
     message = _apply(Message(), data)
     session.add(message)
     await session.commit()
@@ -50,7 +64,9 @@ async def add_message(data: MessageIn, session: Session) -> MessageOut:
 
 @router.put("/messages/{message_id}")
 async def change_message(message_id: int, data: MessageIn, session: Session) -> MessageOut:
-    message = _apply(await find(session, Message, message_id, "message"), data)
+    message = await find(session, Message, message_id, "message")
+    data.name = data.name or await _free_name(session, data.text, message_id)
+    _apply(message, data)
     await session.commit()
     return _out(message)
 

@@ -89,10 +89,9 @@ export function Messages() {
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const alsoSend = button?.value === "send";
     void run(async () => {
-      const data = { ...form, name: form.name.trim() || form.text.trim().slice(0, 40) || "Untitled" };
       const saved = await (editing
-        ? put<Message>(`/messages/${editing}`, data)
-        : post<Message>("/messages", data));
+        ? put<Message>(`/messages/${editing}`, form)
+        : post<Message>("/messages", form));
       setEditing(saved.id);
       setForm({ ...form, name: saved.name });
       void messages.reload();
