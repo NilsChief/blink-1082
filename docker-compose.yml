@@ -1,0 +1,23 @@
+services:
+  blink-1082:
+    build: .
+    image: blink-1082:latest
+    container_name: blink-1082
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${WEB_PORT:-8082}:8000"
+    volumes:
+      - ./data:/data
+      - ./backend/modules:/app/modules
+
+    # Finding signs by network broadcast needs the server's own network.
+    # To use it, remove "ports" above and uncomment the next line.
+    # The web page then uses port 8000.
+    # network_mode: host
+
+    # For a sign plugged into this server's serial port:
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add:
+    #   - dialout

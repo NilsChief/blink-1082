@@ -1,0 +1,17 @@
+.env
+data/*
+!data/.gitkeep
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+node_modules/
+frontend/dist/
+.DS_Store
+.vscode/
+.idea/
+# Manufacturer manuals and installers are copyrighted. Keep them out of the repository.
+*.pdf
+*.exe
