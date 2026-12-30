@@ -43,7 +43,13 @@ def _engine(config: DatabaseConfig) -> AsyncEngine:
         query={"charset": "utf8mb4"},
     )
     return create_async_engine(
-        url, pool_pre_ping=True, pool_recycle=1800, connect_args={"connect_timeout": 5}
+        url,
+        # MariaDB 11.6 and newer otherwise refuse to change a row that another session changed
+        # since this one read it (error 1020). Sending does that, by noting when a sign was seen.
+        isolation_level="READ COMMITTED",
+        pool_pre_ping=True,
+        pool_recycle=1800,
+        connect_args={"connect_timeout": 5},
     )
 
 

@@ -16,7 +16,7 @@ from .api import admin, images, messages, signs
 from .core.config import Settings
 from .core.logs import set_up_logging
 from .models.tables import AppSetting, UpdateLog, utcnow
-from .services.database import Database, explain
+from .services.database import HINTS, Database, explain
 from .services.signs import SignService
 
 log = logging.getLogger("blink")
@@ -70,8 +70,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(DBAPIError)
     async def database_down(_: Request, err: DBAPIError) -> JSONResponse:
         log.warning("Database problem: %s", err)
-        detail = f"The database isn't available. {explain(err)} See Admin, Database."
-        return JSONResponse({"detail": detail}, 503)
+        if err.orig and err.orig.args and err.orig.args[0] in (*HINTS, 2006, 2013):
+            detail = f"The database isn't available. {explain(err)} See Admin, Database."
+            return JSONResponse({"detail": detail}, 503)
+        return JSONResponse({"detail": f"That could not be saved or read. {explain(err)}"}, 500)
 
     api = APIRouter(prefix="/api")
     for routes in (signs, messages, images, admin):
