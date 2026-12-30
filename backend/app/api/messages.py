@@ -4,12 +4,13 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models.tables import Message, Sign
-from ..protocol.commands import write_text
-from ..protocol.text import to_sign_text
+from ..models.tables import Image, Message, Sign
+from ..protocol.commands import Picture, Text, message_commands
+from ..protocol.styles import SOUNDS
+from ..protocol.text import to_sign_codes
 from ..services.signs import Target
 from .deps import Session, Signs, find
-from .schemas import MessageIn, MessageOut, PreviewIn, SendIn
+from .schemas import MessageIn, MessageOut, PreviewIn, SendIn, TextPart
 
 router = APIRouter(tags=["messages"])
 
@@ -26,22 +27,26 @@ async def _free_name(session: AsyncSession, text: str, own_id: int | None) -> st
     return name
 
 
+def _title(data: MessageIn) -> str:
+    return "".join(part.text for part in data.parts if isinstance(part, TextPart)) or "Picture"
+
+
 def _apply(message: Message, data: MessageIn) -> Message:
     message.name = data.name
-    # A list, so that later versions can mix text, pictures and live values.
-    message.content = [{"type": "text", "text": data.text, "color": data.color}]
+    message.content = [part.model_dump() for part in data.parts]
+    if data.sound:
+        message.content.append({"type": "sound", "sound": data.sound})
     message.display_mode = data.display_mode
     message.speed = data.speed
     return message
 
 
 def _out(message: Message) -> MessageOut:
-    part = message.content[0]
     return MessageOut(
         id=message.id,
         name=message.name,
-        text=part["text"],
-        color=part["color"],
+        parts=[part for part in message.content if part["type"] != "sound"],
+        sound=next((p["sound"] for p in message.content if p["type"] == "sound"), None),
         display_mode=message.display_mode,
         speed=message.speed,
         updated_at=message.updated_at,
@@ -55,7 +60,7 @@ async def list_messages(session: Session) -> list[MessageOut]:
 
 @router.post("/messages", status_code=201)
 async def add_message(data: MessageIn, session: Session) -> MessageOut:
-    data.name = data.name or await _free_name(session, data.text, None)
+    data.name = data.name or await _free_name(session, _title(data), None)
     message = _apply(Message(), data)
     session.add(message)
     await session.commit()
@@ -65,7 +70,7 @@ async def add_message(data: MessageIn, session: Session) -> MessageOut:
 @router.put("/messages/{message_id}")
 async def change_message(message_id: int, data: MessageIn, session: Session) -> MessageOut:
     message = await find(session, Message, message_id, "message")
-    data.name = data.name or await _free_name(session, data.text, message_id)
+    data.name = data.name or await _free_name(session, _title(data), message_id)
     _apply(message, data)
     await session.commit()
     return _out(message)
@@ -83,13 +88,44 @@ async def send_message(message_id: int, data: SendIn, session: Session, service:
     sign = await find(session, Sign, data.sign_id, "sign")
     if not sign.enabled:
         raise HTTPException(409, "This sign is turned off in the app.")
-    text, _ = to_sign_text(message.text)
-    body = write_text(text, color=message.color, mode=message.display_mode, speed=message.speed)
-    return asdict(await service.send(Target.of(sign), body, message.text, "web"))
+    parts: list[Text | Picture] = []
+    summary = ""
+    for part in message.parts:
+        if isinstance(part, TextPart):
+            parts.append(Text(part.text, part.color, part.font, part.width, part.flash))
+            summary += part.text
+        else:
+            image = await find(session, Image, part.image_id, "picture")
+            parts.append(Picture(image.width, image.height, image.pixels))
+            summary += f"[{image.name}]"
+    need_memory(sign, parts)
+    return asdict(
+        await service.send(
+            Target.of(sign),
+            message_commands(parts, message.display_mode, message.speed),
+            summary,
+            "web",
+            SOUNDS[message.sound] if message.sound else None,
+        )
+    )
+
+
+def need_memory(sign: Sign, parts: list[Text | Picture]) -> None:
+    """Pictures replace everything in the sign's memory, so the person must allow that first."""
+    if not sign.memory_managed and any(isinstance(part, Picture) for part in parts):
+        raise HTTPException(
+            409,
+            "Pictures need the sign's memory. Choose Set up memory on the Signs page first. "
+            "It erases everything stored on the sign.",
+        )
 
 
 @router.post("/preview")
 async def preview(data: PreviewIn) -> dict:
-    """The text as the sign will show it, with a warning for each replaced character."""
-    text, warnings = to_sign_text(data.text)
-    return {"text": text.decode("ascii"), "warnings": warnings}
+    """Each part as the sign will show it, with a warning for each replaced character."""
+    codes, warnings = [], []
+    for part in data.parts:
+        new, notes = to_sign_codes(part.text, part.font) if isinstance(part, TextPart) else ([], [])
+        codes.append(new)
+        warnings += [note for note in notes if note not in warnings]
+    return {"codes": codes, "warnings": warnings}

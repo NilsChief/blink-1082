@@ -12,13 +12,13 @@ from pydantic import (
     model_validator,
 )
 
+from ..protocol.commands import PICTURE_LABELS
+from ..protocol.styles import Color, Font, Mode, Sound, Width
 from ..protocol.text import MAX_TEXT
 
 UtcTime = Annotated[datetime, PlainSerializer(lambda t: t.replace(tzinfo=UTC).isoformat())]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
-Color = Literal["red", "green", "amber", "dim_red", "dim_green", "brown", "orange", "yellow"]
-Mode = Literal["rotate", "hold", "flash"]
 
 
 class SignIn(BaseModel):
@@ -54,13 +54,67 @@ class SignOut(BaseModel):
     retrying: bool = False
 
 
+class ImageIn(BaseModel):
+    name: Name
+    width: int = Field(ge=1, le=255)
+    height: int = Field(ge=1, le=7)
+    pixels: Annotated[str, StringConstraints(pattern=r"^[0-8]+$")]
+
+    @model_validator(mode="after")
+    def right_size(self) -> ImageIn:
+        if len(self.pixels) != self.width * self.height:
+            raise ValueError("The number of dots doesn't match the picture's size.")
+        return self
+
+
+class ImageOut(ImageIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+class TextPart(BaseModel):
+    type: Literal["text"] = "text"
+    text: Annotated[str, StringConstraints(max_length=MAX_TEXT)]
+    color: Color = "green"
+    font: Font = "seven"
+    width: Width = "normal"
+    flash: bool = False
+
+
+class PicturePart(BaseModel):
+    type: Literal["picture"]
+    image_id: int
+
+
+Parts = Annotated[
+    list[Annotated[TextPart | PicturePart, Field(discriminator="type")]],
+    Field(min_length=1, max_length=20),
+]
+
+
+class PreviewIn(BaseModel):
+    parts: Parts
+
+
 class MessageIn(BaseModel):
     # Left empty, the message is named after its text.
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
-    text: Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT)]
-    color: Color = "green"
+    parts: Parts
     display_mode: Mode = "rotate"
     speed: int = Field(default=4, ge=1, le=5)
+    sound: Sound | None = None
+
+    @model_validator(mode="after")
+    def reasonable_size(self) -> MessageIn:
+        letters = sum(len(p.text) for p in self.parts if isinstance(p, TextPart))
+        pictures = sum(isinstance(p, PicturePart) for p in self.parts)
+        if letters > MAX_TEXT:
+            raise ValueError(f"A message can have at most {MAX_TEXT} characters.")
+        if pictures > len(PICTURE_LABELS):
+            raise ValueError(f"A message can have at most {len(PICTURE_LABELS)} pictures.")
+        if not letters and not pictures:
+            raise ValueError("Enter some text or add a picture.")
+        return self
 
 
 class MessageOut(MessageIn):
@@ -70,10 +124,6 @@ class MessageOut(MessageIn):
 
 class SendIn(BaseModel):
     sign_id: int
-
-
-class PreviewIn(BaseModel):
-    text: str = Field(max_length=MAX_TEXT)
 
 
 class ConfirmIn(BaseModel):

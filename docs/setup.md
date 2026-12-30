@@ -60,6 +60,12 @@ The adapter accepts one connection at a time, so close any other BetaBrite progr
 | Confirmed | The sign reported that it received the message without errors. |
 | Sent, unconfirmed | The sign didn't answer. Look at the sign. If the text is there, sending works. If not, check the adapter's serial settings and the cable. |
 | Failed, no answer or refused | Check the address and port, and close other programs that use the sign. |
-| Failed, sign did not accept the command | Use "Set up memory" on the Signs page. It erases everything stored on the sign. |
+| Failed, sign did not accept the command | Shorten the message, or use "Set up memory" on the Signs page. It erases everything stored on the sign. |
 
 If something goes wrong, the Update log page has the details, and so does `data/logs/blink.log`.
+
+### Pictures and test cards
+
+Pictures are stored in the sign's memory, so choose "Set up memory" on the Signs page once before you send one. That erases everything stored on the sign, and each message with pictures erases it again.
+
+Test cards on the Signs page show fonts, colors, accents, symbols and a picture, so you can see what your sign supports.

@@ -2,7 +2,7 @@
 
 A web app for managing BetaBrite LED signs on your own network: messages, pictures, effects, live data modules, alerts and a preview.
 
-**Status: Feature 1.** You can add signs, test the connection, write text messages with a live preview, send them, see every update in a log, and manage the app's look and database from the Admin page. Pictures, all effects, modules, alerts and schedules come next.
+**Status: Feature 2.** You can add signs, test the connection, write messages that mix fonts, colors, widths and pictures, choose any of the sign's effects, draw or upload pictures, preview everything, and see every update in a log. The Admin page manages the app's look and database. Modules, alerts and schedules come next.
 
 ## Layout
 

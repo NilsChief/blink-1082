@@ -17,6 +17,8 @@ class SimulatedSign:
         self.status = 0x40
         self.files: dict[str, bytes] = {"A": b""}
         self.sizes: dict[str, int] = {"A": 1024}
+        self.pictures: dict[str, bytes] = {}
+        self.sounds: list[bytes] = []
         self._buffer = b""
 
     def feed(self, data: bytes) -> bytes:
@@ -57,16 +59,33 @@ class SimulatedSign:
                 self.status |= 0x20
             else:
                 self.files[label] = body[2:]
+        elif body.startswith(b"I"):
+            self._set_picture(body)
+        elif body.startswith((b"E!", b"E(")):
+            self.sounds.append(body)
         else:
             self.status |= 0x20
         return b""
 
+    def _set_picture(self, body: bytes) -> None:
+        label, size, rows = chr(body[1]), body[2:6], body[6:].split(b"\r")[:-1]
+        height, width = int(size[:2], 16), int(size[2:], 16)
+        fits = len(rows) == height and all(len(row) == width for row in rows)
+        if self.pictures.get(label, b"")[:4] != size or not fits:
+            self.status |= 0x20
+        else:
+            self.pictures[label] = size + b"".join(rows)
+
     def _set_memory(self, table: str) -> None:
         self.files.clear()
         self.sizes.clear()
+        self.pictures.clear()
         for i in range(0, len(table), 11):
             entry = table[i : i + 11]
-            self.sizes[entry[0]] = int(entry[3:7], 16)
+            if entry[1] == "D":
+                self.pictures[entry[0]] = entry[3:7].encode("ascii")
+            else:
+                self.sizes[entry[0]] = int(entry[3:7], 16)
 
     @staticmethod
     def _reply(body: bytes) -> bytes:

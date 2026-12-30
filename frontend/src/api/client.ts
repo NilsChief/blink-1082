@@ -12,12 +12,35 @@ export interface Sign {
 }
 export type SignInput = Pick<Sign, "name" | "connection_type" | "host" | "port" | "enabled">;
 
-export interface MessageInput {
+export interface Picture {
+  id: number;
   name: string;
+  width: number;
+  height: number;
+  /** One digit per dot, row by row. 0 is off, 1 to 8 are the sign's colors. */
+  pixels: string;
+}
+
+export interface TextPart {
+  type: "text";
   text: string;
   color: string;
+  font: string;
+  width: string;
+  flash: boolean;
+}
+export interface PicturePart {
+  type: "picture";
+  image_id: number;
+}
+export type Part = TextPart | PicturePart;
+
+export interface MessageInput {
+  name: string;
+  parts: Part[];
   display_mode: string;
   speed: number;
+  sound: string | null;
 }
 export interface Message extends MessageInput {
   id: number;
@@ -38,6 +61,12 @@ export interface TestResult extends SendResult {
     memory_total: number;
     memory_free: number;
   } | null;
+}
+
+export interface TestCard {
+  key: string;
+  title: string;
+  look_for: string;
 }
 
 export interface LogEntry {
@@ -94,7 +123,7 @@ function problemText(data: unknown): string {
   if (Array.isArray(detail)) {
     return detail
       .map((item: { msg: string; loc: (string | number)[] }) => {
-        const field = item.loc.slice(1).join(" ").replaceAll("_", " ");
+        const field = item.loc.slice(1).filter((step) => typeof step === "string").join(" ").replaceAll("_", " ");
         const text = item.msg.replace(/^Value error, /, "");
         return field ? `${field}: ${text}` : text;
       })

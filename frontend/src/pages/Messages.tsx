@@ -1,43 +1,55 @@
 import { type FormEvent, useEffect, useState } from "react";
+import { Link } from "react-router";
 import {
   type Message,
   type MessageInput,
   post,
   put,
   remove,
+  type Picture,
   type SendResult,
   type Sign,
+  type TextPart,
 } from "../api/client";
+import { describeResult, type NoticeText } from "../api/results";
 import { useLoad } from "../api/useLoad";
 import { Button, Field, fieldStyle, Notice, PageTitle, Panel } from "../components/ui";
-import { LED_COLORS, LedPreview } from "../preview/LedPreview";
+import { PartEditor } from "../components/PartEditor";
+import { EFFECTS } from "../preview/effects";
+import { LedPreview } from "../preview/LedPreview";
 
-const EMPTY: MessageInput = { name: "", text: "", color: "green", display_mode: "rotate", speed: 4 };
-const MODES = { rotate: "Scroll", hold: "Hold still", flash: "Flash" };
+const NEW_TEXT: TextPart = { type: "text", text: "", color: "green", font: "seven", width: "normal", flash: false };
+const EMPTY: MessageInput = { name: "", parts: [NEW_TEXT], display_mode: "rotate", speed: 4, sound: null };
+// One shared empty list, so that the preview does not restart while pictures load.
+const NO_PICTURES: Picture[] = [];
 const SPEEDS = ["", "1, slowest", "2", "3", "4, normal", "5, fastest"];
 
-function describe(result: SendResult, sign: Sign) {
-  if (result.result === "confirmed") return { tone: "good" as const, text: `${sign.name} confirmed the message.` };
-  if (result.result === "sent_unconfirmed")
-    return { tone: "warn" as const, text: `Sent to ${sign.name}. ${result.error}` };
-  if (result.result === "info") return { tone: "warn" as const, text: result.error ?? "" };
-  const more = result.retrying ? " The app will keep trying in the background." : "";
-  return { tone: "bad" as const, text: `${result.error}${more}` };
+function summary(message: Message, pictures: Picture[]) {
+  return message.parts
+    .map((part) =>
+      part.type === "text"
+        ? part.text
+        : `[${pictures.find((picture) => picture.id === part.image_id)?.name ?? "missing picture"}]`,
+    )
+    .join("");
 }
 
 export function Messages() {
   const messages = useLoad<Message[]>("/messages");
   const signs = useLoad<Sign[]>("/signs");
+  const images = useLoad<Picture[]>("/images");
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY);
-  const [preview, setPreview] = useState<{ text: string; warnings: string[] }>({ text: "", warnings: [] });
+  const [preview, setPreview] = useState<{ codes: number[][]; warnings: string[] }>({ codes: [], warnings: [] });
   const [signId, setSignId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ tone: "good" | "warn" | "bad"; text: string } | null>(null);
+  const [notice, setNotice] = useState<NoticeText | null>(null);
 
   const available = signs.data?.filter((sign) => sign.enabled) ?? [];
   const sign = available.find((item) => item.id === signId) ?? available[0];
+  const pictures = images.data ?? NO_PICTURES;
+  const letters = form.parts.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0);
   const change = (part: Partial<MessageInput>) => setForm({ ...form, ...part });
 
   // The server decides how text looks on the sign, so the preview can't disagree with it.
@@ -45,7 +57,7 @@ export function Messages() {
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const next = await post<typeof preview>("/preview", { text: form.text });
+        const next = await post<typeof preview>("/preview", { parts: form.parts });
         if (current) setPreview(next);
       } catch (problem) {
         if (current) setNotice({ tone: "bad", text: (problem as Error).message });
@@ -55,7 +67,7 @@ export function Messages() {
       current = false;
       clearTimeout(timer);
     };
-  }, [form.text]);
+  }, [form.parts]);
 
   function open(message: Message | null) {
     setEditing(message?.id ?? null);
@@ -64,10 +76,10 @@ export function Messages() {
       message
         ? {
             name: message.name,
-            text: message.text,
-            color: message.color,
+            parts: message.parts,
             display_mode: message.display_mode,
             speed: message.speed,
+            sound: message.sound,
           }
         : EMPTY,
     );
@@ -103,10 +115,10 @@ export function Messages() {
   async function send(id: number) {
     if (!sign) return;
     const result = await post<SendResult>(`/messages/${id}/send`, { sign_id: sign.id });
-    setNotice(describe(result, sign));
+    setNotice(describeResult(result, sign));
   }
 
-  const error = messages.error ?? signs.error;
+  const error = messages.error ?? signs.error ?? images.error;
   return (
     <div className="space-y-6">
       <PageTitle title="Messages">
@@ -115,21 +127,57 @@ export function Messages() {
       {error && <Notice tone="bad">{error}</Notice>}
       <Panel title={editing ? "Edit message" : "New message"}>
         <form onSubmit={submit} className="space-y-4">
-          <LedPreview text={preview.text} color={form.color} mode={form.display_mode} speed={form.speed} />
-          <p className="text-sm text-quiet">The font and speed are close to the sign's, not exact.</p>
-          <Field label="Text" hint={`${form.text.length} of 500 characters`}>
-            {(id) => (
-              <textarea
-                id={id}
-                required
-                rows={2}
-                maxLength={500}
-                className={fieldStyle}
-                value={form.text}
-                onChange={(e) => change({ text: e.target.value })}
-              />
-            )}
-          </Field>
+          {/* Stays in view while the parts below are edited. */}
+          <div className="sticky top-0 z-10 bg-panel py-2">
+            <LedPreview
+              parts={form.parts}
+              codes={preview.codes}
+              pictures={pictures}
+              mode={form.display_mode}
+              speed={form.speed}
+            />
+          </div>
+          {form.parts.map((part, index) => (
+            <PartEditor
+              key={index}
+              part={part}
+              number={index + 1}
+              count={form.parts.length}
+              pictures={pictures}
+              onChange={(next) => change({ parts: form.parts.with(index, next) })}
+              onRemove={() => change({ parts: form.parts.toSpliced(index, 1) })}
+              onMove={(step) => change({ parts: form.parts.toSpliced(index, 1).toSpliced(index + step, 0, part) })}
+            />
+          ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              disabled={form.parts.length >= 20}
+              onClick={() => {
+                const last = form.parts.findLast((part) => part.type === "text") ?? NEW_TEXT;
+                change({ parts: [...form.parts, { ...last, text: "" }] });
+              }}
+            >
+              Add text in another style
+            </Button>
+            <Button
+              disabled={!pictures.length || form.parts.length >= 20}
+              onClick={() => change({ parts: [...form.parts, { type: "picture", image_id: pictures[0].id }] })}
+            >
+              Add picture
+            </Button>
+            <span className="text-sm text-quiet">
+              {letters} of 500 characters.{" "}
+              {!pictures.length && (
+                <>
+                  Make a picture on the{" "}
+                  <Link to="/pictures" className="underline">
+                    Pictures
+                  </Link>{" "}
+                  page first.
+                </>
+              )}
+            </span>
+          </div>
           {preview.warnings.length > 0 && (
             <Notice tone="warn">
               {preview.warnings.map((warning) => (
@@ -138,22 +186,6 @@ export function Messages() {
             </Notice>
           )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Color">
-              {(id) => (
-                <select
-                  id={id}
-                  className={fieldStyle}
-                  value={form.color}
-                  onChange={(e) => change({ color: e.target.value })}
-                >
-                  {Object.entries(LED_COLORS).map(([key, { label }]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
             <Field label="Effect">
               {(id) => (
                 <select
@@ -162,10 +194,14 @@ export function Messages() {
                   value={form.display_mode}
                   onChange={(e) => change({ display_mode: e.target.value })}
                 >
-                  {Object.entries(MODES).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
+                  {Object.entries(EFFECTS).map(([group, effects]) => (
+                    <optgroup key={group} label={group}>
+                      {effects.map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               )}
@@ -183,6 +219,20 @@ export function Messages() {
                       {SPEEDS[speed]}
                     </option>
                   ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Beep when sent">
+              {(id) => (
+                <select
+                  id={id}
+                  className={fieldStyle}
+                  value={form.sound ?? ""}
+                  onChange={(e) => change({ sound: e.target.value || null })}
+                >
+                  <option value="">No sound</option>
+                  <option value="short">Three short beeps</option>
+                  <option value="long">One long beep</option>
                 </select>
               )}
             </Field>
@@ -236,7 +286,7 @@ export function Messages() {
             <li key={message.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{message.name}</p>
-                <p className="truncate text-sm text-quiet">{message.text}</p>
+                <p className="truncate text-sm text-quiet">{summary(message, pictures)}</p>
               </div>
               <div className="flex gap-2">
                 {asking === message.id ? (

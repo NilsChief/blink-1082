@@ -2,56 +2,75 @@
 
 import unicodedata
 
-COLORS = {
-    "red": b"\x1c1",
-    "green": b"\x1c2",
-    "amber": b"\x1c3",
-    "dim_red": b"\x1c4",
-    "dim_green": b"\x1c5",
-    "brown": b"\x1c6",
-    "orange": b"\x1c7",
-    "yellow": b"\x1c8",
-}
-MODES = {"rotate": b"a", "hold": b"b", "flash": b"c"}
-SPEEDS = {1: b"\x15", 2: b"\x16", 3: b"\x17", 4: b"\x18", 5: b"\x19"}
-
 MAX_TEXT = 500
+
+# The sign's extended characters, by code. It has no others.
+EXTENDED = {
+    char: code
+    for start, chars in (
+        (128, "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ"),
+        (156, "£¥"),
+        (159, "ƒáíóúñÑªº¿°¡"),
+        (172, "øØćĆčČđĐŠžŽßš"),
+        (186, "ÁÀÃãÊÍÕõ€"),
+    )
+    for code, char in enumerate(chars, start)
+}
 
 REPLACEMENTS = {
     "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
     "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u2026": "...", "\u2022": "*",
     "\u00a0": " ", "\t": " ", "\r": " ", "\n": " ",
-    "\u00b0": " deg", "\u00d7": "x", "\u00f7": "/", "\u00df": "ss",
-    "\u20ac": "EUR ", "\u00a3": "GBP ", "\u00a9": "(c)", "\u00ae": "(R)", "\u2122": "(TM)",
+    "\u00d7": "x", "\u00f7": "/", "\u00a9": "(c)", "\u00ae": "(R)", "\u2122": "(TM)",
     # The sign draws a cent sign for code 5E and a half space for code 7E.
     "\u00a2": "^", "^": "?", "~": "-",
 }  # fmt: skip
+# For the five-high font, which has no extended characters.
+PLAIN = {"\u00b0": " DEG", "\u20ac": "EUR ", "\u00a3": "GBP ", "\u1e9e": "SS"}
 # Changes nobody would notice, so no warning is needed.
 SILENT = set("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u2026\u00a0\u00a2\t\r\n")
 
 
-def _convert(char: str) -> str:
+def _convert(char: str, font: str) -> list[int]:
     if char in REPLACEMENTS:
-        return REPLACEMENTS[char]
-    if " " <= char <= "}":
-        return char
-    # Accented letters become plain ones, such as e for an accented e.
-    plain = "".join(c for c in unicodedata.normalize("NFKD", char) if " " <= c <= "}")
+        return [ord(c) for c in REPLACEMENTS[char]]
+    last = "`" if font == "five" else "}"
+    if " " <= char <= last:
+        return [ord(char)]
+    # The fancy font lacks code 159.
+    if font != "five" and char in EXTENDED and (font, char) != ("fancy", "ƒ"):
+        return [EXTENDED[char]]
+    if font == "five" and char in PLAIN:
+        return [ord(c) for c in PLAIN[char]]
+    # Other accented letters become plain ones.
+    plain = [ord(c) for c in unicodedata.normalize("NFKD", char) if " " <= c <= last]
     if plain:
         return plain
     # Marks that only modify another character, such as emoji variants, vanish.
     if unicodedata.category(char) in ("Mn", "Cf", "Me", "Cc"):
-        return ""
-    return "?"
+        return []
+    return [ord("?")]
 
 
-def to_sign_text(text: str) -> tuple[bytes, list[str]]:
-    """Return the text as sign characters, plus a warning for each visible change."""
-    out, warnings, seen = [], [], set()
-    for char in text.replace("\r\n", "\n"):
-        new = _convert(char)
-        out.append(new)
-        if new and new != char and char not in SILENT and char not in seen:
+def to_sign_codes(text: str, font: str = "seven") -> tuple[list[int], list[str]]:
+    """Return the text as sign character codes, plus a warning for each visible change."""
+    codes, warnings, seen = [], [], set()
+    text = unicodedata.normalize("NFC", text.replace("\r\n", "\n"))
+    if font == "five":
+        # This font has capitals only.
+        text = text.upper()
+    for char in text:
+        new = _convert(char, font)
+        codes += new
+        # Every code above 127 is the character itself.
+        same = new == [ord(char)] or any(code > 127 for code in new)
+        if new and not same and char not in SILENT and char not in seen:
             seen.add(char)
-            warnings.append(f"The sign can't show {char!r}, so it will show {new.strip()!r}.")
-    return "".join(out).encode("ascii"), warnings
+            shown = "".join(map(chr, new)).strip()
+            warnings.append(f"The sign can't show {char!r}, so it will show {shown!r}.")
+    return codes, warnings
+
+
+def encode(codes: list[int]) -> bytes:
+    """Extended characters are sent as two bytes."""
+    return b"".join(b"\x08" + bytes([c - 96]) if c > 127 else bytes([c]) for c in codes)

@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from . import VERSION
-from .api import admin, messages, signs
+from .api import admin, images, messages, signs
 from .core.config import Settings
 from .core.logs import set_up_logging
 from .models.tables import AppSetting, UpdateLog, utcnow
@@ -74,7 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": detail}, 503)
 
     api = APIRouter(prefix="/api")
-    for routes in (signs, messages, admin):
+    for routes in (signs, messages, images, admin):
         api.include_router(routes.router)
     app.include_router(api)
 

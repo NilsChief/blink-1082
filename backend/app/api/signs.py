@@ -6,7 +6,9 @@ from sqlalchemy import select
 from ..models.tables import Sign
 from ..protocol import commands
 from ..services.signs import Result, SignService, Target
+from ..services.test_cards import CARDS
 from .deps import Session, Signs, find
+from .messages import need_memory
 from .schemas import ConfirmIn, SignIn, SignOut
 
 router = APIRouter(prefix="/signs", tags=["signs"])
@@ -21,6 +23,11 @@ def _out(sign: Sign, service: SignService) -> SignOut:
 @router.get("")
 async def list_signs(session: Session, service: Signs) -> list[SignOut]:
     return [_out(s, service) for s in await session.scalars(select(Sign).order_by(Sign.name))]
+
+
+@router.get("/test-cards")
+async def list_test_cards() -> list[dict]:
+    return [{"key": k, "title": c.title, "look_for": c.look_for} for k, c in CARDS.items()]
 
 
 @router.post("", status_code=201)
@@ -74,7 +81,7 @@ async def set_up_memory(sign_id: int, data: ConfirmIn, session: Session, service
     if not sign.enabled:
         raise HTTPException(409, "This sign is turned off in the app.")
     outcome = await service.send(
-        Target.of(sign), commands.set_up_memory(), "Erased and set up the sign's memory", "web"
+        Target.of(sign), [commands.set_up_memory()], "Erased and set up the sign's memory", "web"
     )
     if outcome.retrying:
         # Never erase a sign later, when nobody is watching.
@@ -84,3 +91,17 @@ async def set_up_memory(sign_id: int, data: ConfirmIn, session: Session, service
         sign.memory_managed = True
         await session.commit()
     return asdict(outcome)
+
+
+@router.post("/{sign_id}/test-cards/{key}")
+async def send_test_card(sign_id: int, key: str, session: Session, service: Signs) -> dict:
+    sign = await find(session, Sign, sign_id, "sign")
+    if key not in CARDS:
+        raise HTTPException(404, "There is no such test card.")
+    if not sign.enabled:
+        raise HTTPException(409, "This sign is turned off in the app.")
+    card = CARDS[key]
+    need_memory(sign, card.parts)
+    return asdict(
+        await service.send(Target.of(sign), card.commands(), f"Test card: {card.title}", "web")
+    )

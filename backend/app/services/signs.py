@@ -21,6 +21,11 @@ log = logging.getLogger("blink.signs")
 
 # How long to give the sign to act on a command before sending the next.
 SETTLE = 0.3
+MEMORY_SETTLE = 1.0
+# The sign can't receive while it beeps. The manual asks for at least 3 seconds.
+SOUND_SETTLE = 3.0
+# The manual asks for at least 0.1 seconds between a picture's size and its rows.
+PICTURE_PAUSE = 0.15
 REPLY_TIMEOUT = 2.5
 QUICK_RETRY_DELAY = 1.0
 # Seconds between later attempts while a sign is offline. The last one repeats.
@@ -81,40 +86,55 @@ class SignService:
     def is_retrying(self, sign_id: int) -> bool:
         return sign_id in self._retries
 
-    async def send(self, target: Target, body: bytes, description: str, source: str) -> Result:
+    async def send(
+        self,
+        target: Target,
+        bodies: list[bytes],
+        description: str,
+        source: str,
+        sound: bytes | None = None,
+    ) -> Result:
         """Send now. If the sign is offline, keep trying in the background."""
         self.forget(target.id)
         turn = self._newest[target.id]
         started = time.monotonic()
-        outcome = await self._attempt(target, body, turn)
+        outcome = await self._attempt(target, bodies, sound, turn)
         if outcome.result == "failed" and outcome.retrying:
             await asyncio.sleep(QUICK_RETRY_DELAY)
-            outcome = await self._attempt(target, body, turn)
+            outcome = await self._attempt(target, bodies, sound, turn)
         if outcome.retrying and self._newest[target.id] == turn:
             self._retries[target.id] = asyncio.create_task(
-                self._keep_trying(target, body, description, source, turn)
+                self._keep_trying(target, bodies, sound, description, source, turn)
             )
         await self.record(target, "send", outcome, source, description, started)
         return outcome
 
-    async def _attempt(self, target: Target, body: bytes, turn: int) -> Result:
+    async def _attempt(
+        self, target: Target, bodies: list[bytes], sound: bytes | None, turn: int
+    ) -> Result:
         async with self._lines[target.line]:
             if self._newest[target.id] != turn:
                 return Result("info", "Skipped, because a newer message replaced it.")
             try:
-                return await self._deliver(target, body)
+                return await self._deliver(target, bodies, sound)
             except SignUnreachable as err:
                 return Result("failed", str(err), retrying=True)
 
     async def _keep_trying(
-        self, target: Target, body: bytes, description: str, source: str, turn: int
+        self,
+        target: Target,
+        bodies: list[bytes],
+        sound: bytes | None,
+        description: str,
+        source: str,
+        turn: int,
     ) -> None:
         attempt = 0
         while True:
             await asyncio.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
             attempt += 1
             started = time.monotonic()
-            outcome = await self._attempt(target, body, turn)
+            outcome = await self._attempt(target, bodies, sound, turn)
             if not outcome.retrying:
                 if self._newest[target.id] == turn:
                     self._retries.pop(target.id, None)
@@ -132,18 +152,31 @@ class SignService:
 
     async def _write(self, link: Link, target: Target, body: bytes) -> None:
         packet = build_packet(body, target.type_code, target.sign_address)
+        # The adapter takes the bytes at once but passes them on at serial speed.
+        seconds_per_byte = BITS_PER_BYTE / target.baud_rate
+        real = target.connection_type != "simulator"
+        if body.startswith(b"I"):
+            split = packet.index(body) + commands.PICTURE_HEAD
+            await link.write(packet[:split])
+            if real:
+                await asyncio.sleep(split * seconds_per_byte + PICTURE_PAUSE)
+            packet = packet[split:]
         await link.write(packet)
-        if target.connection_type != "simulator":
-            # The adapter takes the bytes at once but passes them on at serial speed.
-            await asyncio.sleep(len(packet) * BITS_PER_BYTE / target.baud_rate + SETTLE)
+        if real:
+            settle = {b"E$": MEMORY_SETTLE, b"E(": SOUND_SETTLE}.get(body[:2], SETTLE)
+            await asyncio.sleep(len(packet) * seconds_per_byte + settle)
 
-    async def _deliver(self, target: Target, body: bytes) -> Result:
+    async def _deliver(self, target: Target, bodies: list[bytes], sound: bytes | None) -> Result:
         link = await self._open(target)
         try:
             await self._write(link, target, commands.CLEAR_STATUS)
-            await self._write(link, target, body)
+            for body in bodies:
+                await self._write(link, target, body)
             await self._write(link, target, commands.READ_STATUS)
             reply = await link.read_reply(REPLY_TIMEOUT)
+            if sound:
+                await self._write(link, target, commands.SPEAKER_ON)
+                await self._write(link, target, sound)
         finally:
             await link.close()
         if reply is None:

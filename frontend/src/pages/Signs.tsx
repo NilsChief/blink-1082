@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { post, put, remove, type SendResult, type Sign, type SignInput, type TestResult } from "../api/client";
+import { post, put, remove, type SendResult, type Sign, type SignInput, type TestCard, type TestResult } from "../api/client";
+import { describeResult } from "../api/results";
 import { useLoad } from "../api/useLoad";
 import { Button, Field, fieldStyle, Notice, PageTitle, Panel } from "../components/ui";
 
@@ -109,7 +110,19 @@ function SignForm({ sign, onDone }: { sign: Sign | null; onDone: (saved: boolean
   );
 }
 
-function SignCard({ sign, onEdit, onChanged }: { sign: Sign; onEdit: () => void; onChanged: () => void }) {
+function SignCard({
+  sign,
+  cards,
+  onEdit,
+  onChanged,
+}: {
+  sign: Sign;
+  cards: TestCard[];
+  onEdit: () => void;
+  onChanged: () => void;
+}) {
+  const [cardKey, setCardKey] = useState("fonts");
+  const card = cards.find((item) => item.key === cardKey);
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<"memory" | "delete" | null>(null);
   const [notice, setNotice] = useState<{ tone: "good" | "warn" | "bad"; text: string } | null>(null);
@@ -146,6 +159,12 @@ function SignCard({ sign, onEdit, onChanged }: { sign: Sign; onEdit: () => void;
       onChanged();
     });
 
+  const sendCard = () =>
+    run("Sending...", async () => {
+      setNotice(describeResult(await post<SendResult>(`/signs/${sign.id}/test-cards/${cardKey}`), sign));
+      onChanged();
+    });
+
   const erase = () =>
     run("Deleting...", async () => {
       await remove(`/signs/${sign.id}`);
@@ -172,12 +191,35 @@ function SignCard({ sign, onEdit, onChanged }: { sign: Sign; onEdit: () => void;
           Delete
         </Button>
       </div>
+      {card && (
+        <div className="mt-4 border-t border-line pt-4">
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Field label="Test card">
+                {(id) => (
+                  <select id={id} className={fieldStyle} value={cardKey} onChange={(e) => setCardKey(e.target.value)}>
+                    {cards.map(({ key, title }) => (
+                      <option key={key} value={key}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
+            <Button disabled={!!busy || !sign.enabled} onClick={sendCard}>
+              Send test card
+            </Button>
+          </div>
+          <p className="mt-2 text-sm text-quiet">You should see: {card.look_for}</p>
+        </div>
+      )}
       <div className="mt-4 space-y-3">
         {asking === "memory" && (
           <Notice tone="warn">
             <p>
               This erases every message and picture stored on the sign and makes room for the app's own. It can't be
-              undone. Do this only if normal sending doesn't work.
+              undone. Pictures need this, and each message with pictures erases the sign's memory again.
             </p>
             <div className="mt-3 flex gap-2">
               <Button kind="danger" onClick={setUpMemory}>
@@ -206,6 +248,7 @@ function SignCard({ sign, onEdit, onChanged }: { sign: Sign; onEdit: () => void;
 
 export function Signs() {
   const { data, error, reload } = useLoad<Sign[]>("/signs");
+  const cards = useLoad<TestCard[]>("/signs/test-cards");
   const [editing, setEditing] = useState<Sign | "new" | null>(null);
 
   return (
@@ -229,7 +272,7 @@ export function Signs() {
       {data?.length === 0 && !editing && <p className="text-quiet">No signs yet.</p>}
       <div className="grid gap-4 xl:grid-cols-2">
         {data?.map((sign) => (
-          <SignCard key={sign.id} sign={sign} onEdit={() => setEditing(sign)} onChanged={reload} />
+          <SignCard key={sign.id} sign={sign} cards={cards.data ?? []} onEdit={() => setEditing(sign)} onChanged={reload} />
         ))}
       </div>
     </div>

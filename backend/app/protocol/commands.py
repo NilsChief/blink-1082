@@ -3,15 +3,19 @@
 import re
 from dataclasses import dataclass
 
-from .text import COLORS, MODES, SPEEDS
+from .styles import COLORS, FLASH_OFF, FLASH_ON, FONTS, MODES, SPEEDS, WIDTH_OFF, WIDTH_ON
+from .text import encode, to_sign_codes
 
 DEFAULT_LABEL = "A"
 # Size given to message file A when the app sets up the sign's memory.
-TEXT_FILE_BYTES = 1024
+TEXT_FILE_BYTES = 2048
+# Files for pictures, in the order they appear in a message.
+PICTURE_LABELS = "BCDEFGHIJK"
 
 CLEAR_STATUS = b"E4"
 READ_STATUS = b"F*"
 READ_GENERAL_INFO = b'F"'
+SPEAKER_ON = b"E!00"
 
 # Bits of the serial error status register, from the protocol manual, table 16.
 STATUS_ERRORS = {
@@ -22,22 +26,81 @@ STATUS_ERRORS = {
 }
 
 
-def write_text(
-    text: bytes,
+@dataclass(frozen=True)
+class Picture:
+    """One digit per dot, row by row: 0 is off, 1 to 8 are the sign's solid colors."""
+
+    width: int
+    height: int
+    pixels: str
+
+
+@dataclass(frozen=True)
+class Text:
+    text: str
+    color: str = "green"
+    font: str = "seven"
+    width: str = "normal"
+    flash: bool = False
+
+
+def write_message(
+    parts: list[Text | Picture],
     *,
-    color: str = "green",
     mode: str = "rotate",
     speed: int = 4,
     label: str = DEFAULT_LABEL,
 ) -> bytes:
-    """Write a message file. One-line signs ignore the position but require it."""
-    head = b"A" + label.encode("ascii") + b"\x1b" + b" " + MODES[mode]
-    return head + SPEEDS[speed] + COLORS[color] + text
+    """Write a message file. Pictures are called by label, so they must be written too."""
+    # One-line signs ignore the position (the space) but require it.
+    out = [b"A", label.encode("ascii"), b"\x1b ", MODES[mode], SPEEDS[speed]]
+    labels = iter(PICTURE_LABELS)
+    before = Text("", color="", font="")
+    for part in parts:
+        if isinstance(part, Picture):
+            out.append(b"\x14" + next(labels).encode("ascii"))
+            continue
+        if part.color != before.color:
+            out.append(COLORS[part.color])
+        if part.font != before.font:
+            out.append(FONTS[part.font])
+        if part.width != before.width:
+            out += (WIDTH_OFF[before.width], WIDTH_ON[part.width])
+        if part.flash != before.flash:
+            out.append(FLASH_ON if part.flash else FLASH_OFF)
+        out.append(encode(to_sign_codes(part.text, part.font)[0]))
+        before = part
+    return b"".join(out)
 
 
-def set_up_memory(text_bytes: int = TEXT_FILE_BYTES) -> bytes:
-    """Erase the sign's memory and create one message file that always runs."""
-    return f"E${DEFAULT_LABEL}AL{text_bytes:04X}FF00".encode("ascii")
+def write_picture(picture: Picture, label: str) -> bytes:
+    width = picture.width
+    rows = (picture.pixels[i : i + width] for i in range(0, len(picture.pixels), width))
+    size = f"{picture.height:02X}{width:02X}"
+    return f"I{label}{size}{''.join(row + chr(13) for row in rows)}".encode("ascii")
+
+
+# Bytes of write_picture() before the first row. The sign needs a pause after them.
+PICTURE_HEAD = 6
+
+
+def set_up_memory(pictures: list[Picture] | None = None) -> bytes:
+    """Erase the sign's memory and create one message file, plus a file per picture."""
+    table = [f"{DEFAULT_LABEL}AL{TEXT_FILE_BYTES:04X}FF00"]
+    for label, picture in zip(PICTURE_LABELS, pictures or [], strict=False):
+        # 4000 means 8 colors.
+        table.append(f"{label}DL{picture.height:02X}{picture.width:02X}4000")
+    return f"E${''.join(table)}".encode("ascii")
+
+
+def message_commands(parts: list[Text | Picture], mode: str, speed: int) -> list[bytes]:
+    """Everything to send for a message. Pictures need the sign's memory to be set up anew."""
+    pictures = [part for part in parts if isinstance(part, Picture)]
+    text = write_message(parts, mode=mode, speed=speed)
+    if not pictures:
+        return [text]
+    files = [write_picture(p, label) for p, label in zip(pictures, PICTURE_LABELS, strict=False)]
+    return [set_up_memory(pictures), *files, text]
 
 
 def status_errors(body: bytes) -> list[str]:
