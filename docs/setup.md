@@ -25,11 +25,11 @@ Copy `.env.example` to `.env` and enter the database address and password.
 
 ## 3. Run it
 
-In the project folder, on the Debian server:
+As root, in the project folder on the Debian server:
 
 ```
 mkdir -p data
-sudo chown 1082 data
+chown 1082 data
 docker compose up -d --build
 ```
 
