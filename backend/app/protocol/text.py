@@ -16,17 +16,23 @@ EXTENDED = {
     )
     for code, char in enumerate(chars, start)
 }
+# Symbols, in the order of codes 196 to 217. Several characters can mean the same symbol.
+SYMBOLS = (
+    "↑⬆", "↓⬇", "←⬅", "→➡", "🟡👾", "⛵", "⚽🏀", "☎📞", "♥❤", "🚗🚘", "♿", "🦏", "☕🍺",
+    "📡", "©", "♂", "♀", "🍾", "💾", "🖨", "♪🎵", "∞♾",
+)  # fmt: skip
+EXTENDED |= {char: code for code, chars in enumerate(SYMBOLS, 196) for char in chars}
 
 REPLACEMENTS = {
     "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
     "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u2026": "...", "\u2022": "*",
     "\u00a0": " ", "\t": " ", "\r": " ", "\n": " ",
-    "\u00d7": "x", "\u00f7": "/", "\u00a9": "(c)", "\u00ae": "(R)", "\u2122": "(TM)",
+    "\u00d7": "x", "\u00f7": "/", "\u00ae": "(R)", "\u2122": "(TM)",
     # The sign draws a cent sign for code 5E and a half space for code 7E.
     "\u00a2": "^", "^": "?", "~": "-",
 }  # fmt: skip
 # For the five-high font, which has no extended characters.
-PLAIN = {"\u00b0": " DEG", "\u20ac": "EUR ", "\u00a3": "GBP ", "\u1e9e": "SS"}
+PLAIN = {"\u00b0": " DEG", "\u20ac": "EUR ", "\u00a9": "(C)", "\u00a3": "GBP ", "\u1e9e": "SS"}
 # Changes nobody would notice, so no warning is needed.
 SILENT = set("\u2018\u2019\u201c\u201d\u2013\u2014\u2212\u2026\u00a0\u00a2\t\r\n")
 

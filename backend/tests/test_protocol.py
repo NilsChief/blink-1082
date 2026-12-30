@@ -85,6 +85,11 @@ def test_text_conversion():
     assert len(warnings) == 1
 
 
+def test_symbols():
+    codes, warnings = to_sign_codes("\u2191\u2764\ufe0f\u221e")
+    assert (encode(codes), warnings) == (b"\x08\x64\x08\x6c\x08\x79", [])
+
+
 def test_five_high_font_has_plain_capitals_only():
     codes, warnings = to_sign_codes("Caf\u00e9 72\u00b0", "five")
     assert encode(codes) == b"CAFE 72 DEG"

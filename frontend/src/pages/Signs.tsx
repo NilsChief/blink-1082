@@ -154,7 +154,7 @@ function SignCard({
   const setUpMemory = () =>
     run("Setting up...", async () => {
       const { result, error } = await post<SendResult>(`/signs/${sign.id}/memory`, { confirm: true });
-      if (result === "confirmed") setNotice({ tone: "good", text: "The sign's memory is ready." });
+      if (result === "confirmed") setNotice({ tone: "good", text: "The sign's memory is ready. You can send pictures now." });
       else setNotice({ tone: result === "failed" ? "bad" : "warn", text: error ?? "" });
       onChanged();
     });
@@ -207,7 +207,12 @@ function SignCard({
                 )}
               </Field>
             </div>
-            <Button disabled={!!busy || !sign.enabled} onClick={sendCard}>
+            <Button disabled={!!busy || !sign.enabled} onClick={() => {
+                // Ask for the setup here instead of letting the sending fail.
+                if (card.needs_memory && !sign.memory_managed) setAsking("memory");
+                else void sendCard();
+              }}
+            >
               Send test card
             </Button>
           </div>

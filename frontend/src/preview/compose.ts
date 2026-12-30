@@ -1,5 +1,5 @@
 import type { Part, Picture } from "../api/client";
-import { FANCY, FIVE, FONT_START, SEVEN } from "./fonts";
+import { FANCY, FIVE, FONT_START, SEVEN, SYMBOL_START, SYMBOLS } from "./fonts";
 
 export const HEIGHT = 7;
 export const WIDTH = 80;
@@ -38,7 +38,7 @@ function dotColor(color: string, x: number, y: number, letter: number): number {
 function glyph(code: number, font: string): number[] {
   if (code === 32) return Array<number>(SPACE_WIDTH).fill(0);
   if (code === 126) return [0];
-  const hex = FONTS[font][code - FONT_START] ?? "";
+  const hex = SYMBOLS[code - SYMBOL_START] ?? FONTS[font][code - FONT_START] ?? "";
   const shift = font === "five" ? FIVE_HIGH_TOP : 0;
   return (hex.match(/../g) ?? []).map((column) => parseInt(column, 16) << shift);
 }

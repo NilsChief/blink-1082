@@ -67,6 +67,7 @@ export interface TestCard {
   key: string;
   title: string;
   look_for: string;
+  needs_memory: boolean;
 }
 
 export interface LogEntry {

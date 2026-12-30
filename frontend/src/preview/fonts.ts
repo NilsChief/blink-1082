@@ -65,3 +65,13 @@ export const FIVE = (
   "0102040810,0011111f,040a1f0a,10101010101010,020502"
 ).split(",");
 
+
+/** The sign's symbols, codes 196 to 217. The manual names them but doesn't show their dots,
+ *  so these shapes are drawn by hand. */
+export const SYMBOL_START = 196;
+export const SYMBOLS = (
+  "04027f0204,10207f2010,081c2a08080808,080808082a1c08,1c3e7f75776322,2060607f6e6c28," +
+  "1c22414141221c,0667717d7d7d716706,0e1f3f7e3f1f0e,1c7a79191f19197a7c18,304f4b382840,187c7e1e1e1e7e7e1c180c," +
+  "3f7f7f7f3f141c,1f5e7c78746241,3e415d5555413e,3048484935030f,0629792906,007c7f7c00," +
+  "7f41777777417f,1c147755555577141c,30703f0103,1c222214081422221c"
+).split(",");

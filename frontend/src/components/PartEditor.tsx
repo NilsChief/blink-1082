@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { Part, Picture, TextPart } from "../api/client";
 import { Button, Field, fieldStyle } from "./ui";
 
@@ -17,6 +18,31 @@ const COLORS = {
 };
 const FONTS = { seven: "Normal", fancy: "Fancy", five: "Small capitals" };
 const WIDTHS = { normal: "Normal", wide: "Wide", double: "Double wide" };
+
+const SYMBOLS = {
+  "♥": "Heart",
+  "↑": "Up arrow",
+  "↓": "Down arrow",
+  "←": "Left arrow",
+  "→": "Right arrow",
+  "♪": "Musical note",
+  "☎": "Telephone",
+  "☕": "Mug",
+  "🚗": "Car",
+  "⛵": "Sail boat",
+  "⚽": "Ball",
+  "🟡": "Pac-Man",
+  "🦏": "Rhino",
+  "🍾": "Bottle",
+  "♿": "Wheelchair",
+  "📡": "Satellite dish",
+  "💾": "Diskette",
+  "🖨": "Printer",
+  "♂": "Male",
+  "♀": "Female",
+  "∞": "Infinity",
+  "©": "Copyright",
+};
 
 function Choice({
   label,
@@ -56,6 +82,17 @@ interface Props {
 
 export function PartEditor({ part, number, count, pictures, onChange, onRemove, onMove }: Props) {
   const change = (next: Partial<TextPart>) => onChange({ ...(part as TextPart), ...next });
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  /** Puts a symbol where the cursor is. */
+  function insert(symbol: string) {
+    if (part.type !== "text" || part.text.length + symbol.length > 500) return;
+    const start = box.current?.selectionStart ?? part.text.length;
+    const end = box.current?.selectionEnd ?? start;
+    change({ text: part.text.slice(0, start) + symbol + part.text.slice(end) });
+    // Wait until the new text is in the box before moving the cursor behind the symbol.
+    requestAnimationFrame(() => box.current?.setSelectionRange(start + symbol.length, start + symbol.length));
+  }
   return (
     <fieldset className="space-y-3 rounded-lg border border-line p-4">
       {count > 1 && (
@@ -84,6 +121,7 @@ export function PartEditor({ part, number, count, pictures, onChange, onRemove, 
           <Field label="Text">
             {(id) => (
               <textarea
+                ref={box}
                 id={id}
                 rows={2}
                 maxLength={500}
@@ -93,6 +131,27 @@ export function PartEditor({ part, number, count, pictures, onChange, onRemove, 
               />
             )}
           </Field>
+          <details>
+            <summary className="cursor-pointer text-sm text-quiet">Add a symbol</summary>
+            {part.font === "five" ? (
+              <p className="mt-2 text-sm">The small capitals font has no symbols. Choose another font first.</p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {Object.entries(SYMBOLS).map(([symbol, name]) => (
+                  <button
+                    key={symbol}
+                    type="button"
+                    title={name}
+                    aria-label={name}
+                    className="size-9 rounded-lg border border-line bg-field text-lg hover:brightness-110"
+                    onClick={() => insert(symbol)}
+                  >
+                    {symbol}
+                  </button>
+                ))}
+              </div>
+            )}
+          </details>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Choice label="Color" options={COLORS} value={part.color} onChange={(color) => change({ color })} />
             <Choice label="Font" options={FONTS} value={part.font} onChange={(font) => change({ font })} />

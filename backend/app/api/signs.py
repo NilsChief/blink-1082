@@ -27,7 +27,15 @@ async def list_signs(session: Session, service: Signs) -> list[SignOut]:
 
 @router.get("/test-cards")
 async def list_test_cards() -> list[dict]:
-    return [{"key": k, "title": c.title, "look_for": c.look_for} for k, c in CARDS.items()]
+    return [
+        {
+            "key": key,
+            "title": card.title,
+            "look_for": card.look_for,
+            "needs_memory": any(isinstance(part, commands.Picture) for part in card.parts),
+        }
+        for key, card in CARDS.items()
+    ]
 
 
 @router.post("", status_code=201)
