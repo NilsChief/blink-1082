@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     data_dir: Path = Path("data")
     static_dir: Path = Path("static")
+    modules_dir: Path = Path("modules")
 
     @property
     def database_file(self) -> Path:

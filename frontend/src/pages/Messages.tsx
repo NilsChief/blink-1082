@@ -7,6 +7,7 @@ import {
   put,
   remove,
   type Picture,
+  type Playlist,
   type SendResult,
   type Sign,
   type TextPart,
@@ -14,15 +15,14 @@ import {
 import { describeResult, type NoticeText } from "../api/results";
 import { useLoad } from "../api/useLoad";
 import { Button, Field, fieldStyle, Notice, PageTitle, Panel } from "../components/ui";
+import { EffectChoice, SpeedChoice } from "../components/EffectChoice";
 import { PartEditor } from "../components/PartEditor";
-import { EFFECTS } from "../preview/effects";
 import { LedPreview } from "../preview/LedPreview";
 
 const NEW_TEXT: TextPart = { type: "text", text: "", color: "green", font: "seven", width: "normal", flash: false };
 const EMPTY: MessageInput = { name: "", parts: [NEW_TEXT], display_mode: "rotate", speed: 4, sound: null };
 // One shared empty list, so that the preview does not restart while pictures load.
 const NO_PICTURES: Picture[] = [];
-const SPEEDS = ["", "1, slowest", "2", "3", "4, normal", "5, fastest"];
 
 function summary(message: Message, pictures: Picture[]) {
   return message.parts
@@ -50,6 +50,7 @@ export function Messages() {
   const sign = available.find((item) => item.id === signId) ?? available[0];
   const pictures = images.data ?? NO_PICTURES;
   const letters = form.parts.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0);
+  const playing = useLoad<Playlist>(sign ? `/signs/${sign.id}/playlist` : null);
   const change = (part: Partial<MessageInput>) => setForm({ ...form, ...part });
 
   // The server decides how text looks on the sign, so the preview can't disagree with it.
@@ -116,6 +117,7 @@ export function Messages() {
     if (!sign) return;
     const result = await post<SendResult>(`/messages/${id}/send`, { sign_id: sign.id });
     setNotice(describeResult(result, sign));
+    void playing.reload();
   }
 
   const error = messages.error ?? signs.error ?? images.error;
@@ -186,42 +188,8 @@ export function Messages() {
             </Notice>
           )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Effect">
-              {(id) => (
-                <select
-                  id={id}
-                  className={fieldStyle}
-                  value={form.display_mode}
-                  onChange={(e) => change({ display_mode: e.target.value })}
-                >
-                  {Object.entries(EFFECTS).map(([group, effects]) => (
-                    <optgroup key={group} label={group}>
-                      {effects.map(([key, label]) => (
-                        <option key={key} value={key}>
-                          {label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field label="Speed">
-              {(id) => (
-                <select
-                  id={id}
-                  className={fieldStyle}
-                  value={form.speed}
-                  onChange={(e) => change({ speed: Number(e.target.value) })}
-                >
-                  {[1, 2, 3, 4, 5].map((speed) => (
-                    <option key={speed} value={speed}>
-                      {SPEEDS[speed]}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+            <EffectChoice value={form.display_mode} onChange={(display_mode) => change({ display_mode })} />
+            <SpeedChoice value={form.speed} onChange={(speed) => change({ speed })} />
             <Field label="Beep when sent">
               {(id) => (
                 <select
@@ -272,6 +240,9 @@ export function Messages() {
             <Button kind="main" type="submit" value="send" disabled={busy || !sign}>
               {busy ? "Working..." : sign ? `Save and send to ${sign.name}` : "Add a sign to send"}
             </Button>
+            {playing.data?.active && (
+              <span className="text-sm text-quiet">Sending stops the playlist on {sign?.name}.</span>
+            )}
             <Button type="submit" value="save" disabled={busy}>
               Save only
             </Button>

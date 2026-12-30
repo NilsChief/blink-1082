@@ -93,6 +93,9 @@ class SignService:
         description: str,
         source: str,
         sound: bytes | None = None,
+        action: str = "send",
+        keep_trying: bool = True,
+        log_failure: bool = True,
     ) -> Result:
         """Send now. If the sign is offline, keep trying in the background."""
         self.forget(target.id)
@@ -102,11 +105,12 @@ class SignService:
         if outcome.result == "failed" and outcome.retrying:
             await asyncio.sleep(QUICK_RETRY_DELAY)
             outcome = await self._attempt(target, bodies, sound, turn)
-        if outcome.retrying and self._newest[target.id] == turn:
+        if outcome.retrying and keep_trying and self._newest[target.id] == turn:
             self._retries[target.id] = asyncio.create_task(
                 self._keep_trying(target, bodies, sound, description, source, turn)
             )
-        await self.record(target, "send", outcome, source, description, started)
+        if log_failure or outcome.result != "failed":
+            await self.record(target, action, outcome, source, description, started)
         return outcome
 
     async def _attempt(

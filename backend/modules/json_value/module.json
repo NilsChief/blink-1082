@@ -1,0 +1,19 @@
+{
+  "name": "Value from JSON",
+  "description": "Shows one value from any web address that answers with JSON, such as a Home Assistant sensor.",
+  "version": "1.0.0",
+  "default_interval_seconds": 300,
+  "min_interval_seconds": 10,
+  "settings": [
+    { "key": "url", "label": "Web address", "type": "url", "required": true },
+    { "key": "path", "label": "Where the value is", "type": "text",
+      "hint": "Names and list positions with dots between them, such as data.0.price. For a Home Assistant sensor, use state." },
+    { "key": "before", "label": "Text before", "type": "text" },
+    { "key": "after", "label": "Text after", "type": "text" },
+    { "key": "decimals", "label": "Decimals for numbers", "type": "number", "min": 0, "max": 6,
+      "hint": "Leave empty to show the value as it comes." },
+    { "key": "token", "label": "Access token", "type": "secret",
+      "hint": "Only if the address needs one. Sent as a Bearer token." }
+  ],
+  "style": { "color": "green", "effect": "hold", "speed": 3 }
+}

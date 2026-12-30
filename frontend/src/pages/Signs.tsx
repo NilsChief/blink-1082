@@ -224,7 +224,7 @@ function SignCard({
           <Notice tone="warn">
             <p>
               This erases every message and picture stored on the sign and makes room for the app's own. It can't be
-              undone. Pictures need this, and each message with pictures erases the sign's memory again.
+              undone. Pictures and playlists need this, and they erase the sign's memory again each time they start.
             </p>
             <div className="mt-3 flex gap-2">
               <Button kind="danger" onClick={setUpMemory}>

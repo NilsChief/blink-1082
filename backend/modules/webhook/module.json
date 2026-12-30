@@ -1,0 +1,11 @@
+{
+  "name": "Incoming text",
+  "description": "Shows text that Home Assistant or another program sends to this app. It stays hidden while there is none.",
+  "version": "1.0.0",
+  "push": true,
+  "settings": [
+    { "key": "minutes", "label": "Hide the text after (minutes)", "type": "number", "default": 60, "min": 0, "max": 10080,
+      "hint": "0 keeps it until the next text arrives." }
+  ],
+  "style": { "color": "yellow", "effect": "rotate", "speed": 4 }
+}

@@ -12,11 +12,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from . import VERSION
-from .api import admin, images, messages, signs
+from .api import admin, images, messages, modules, playlists, signs
 from .core.config import Settings
 from .core.logs import set_up_logging
 from .models.tables import AppSetting, UpdateLog, utcnow
 from .services.database import HINTS, Database, explain
+from .services.modules import ModuleService
+from .services.player import Player
 from .services.signs import SignService
 
 log = logging.getLogger("blink")
@@ -52,10 +54,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.signs = SignService(database)
         if problem := await database.problem():
             log.warning("Starting without a database. %s", problem)
+        app.state.modules = ModuleService(database, settings.modules_dir)
+        app.state.player = Player(database, app.state.signs, app.state.modules)
+        app.state.player.start()
         trim = asyncio.create_task(_trim_log_daily(database))
         yield
         trim.cancel()
+        await app.state.player.close()
         await app.state.signs.close()
+        await app.state.modules.close()
         await database.close()
 
     app = FastAPI(title="Blink-1082", version=VERSION, lifespan=lifespan)
@@ -76,7 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": f"That could not be saved or read. {explain(err)}"}, 500)
 
     api = APIRouter(prefix="/api")
-    for routes in (signs, messages, images, admin):
+    for routes in (signs, messages, images, modules, playlists, admin):
         api.include_router(routes.router)
     app.include_router(api)
 

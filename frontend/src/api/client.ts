@@ -70,6 +70,63 @@ export interface TestCard {
   needs_memory: boolean;
 }
 
+export interface ModuleSetting {
+  key: string;
+  label: string;
+  type: "text" | "url" | "number" | "choice" | "yes_no" | "secret";
+  hint: string | null;
+  required: boolean;
+  default: string | number | boolean | null;
+  options: Record<string, string>;
+  min: number | null;
+  max: number | null;
+}
+export interface ModuleStyle {
+  color: string;
+  font: string;
+  effect: string;
+  speed: number;
+}
+/** A kind of module, from its module.json file. */
+export interface ModuleType {
+  key: string;
+  name: string;
+  description: string;
+  /** Waits for text from another program instead of fetching it. */
+  push: boolean;
+  default_interval_seconds: number;
+  min_interval_seconds: number;
+  settings: ModuleSetting[];
+  style: ModuleStyle;
+}
+export interface ModuleInput {
+  module_key: string;
+  name: string;
+  enabled: boolean;
+  interval_seconds: number;
+  values: Record<string, string | number | boolean | null>;
+  style: ModuleStyle;
+}
+export interface Module extends ModuleInput {
+  id: number;
+  last_run_at: string | null;
+  last_status: "never" | "ok" | "error";
+  last_error: string | null;
+  text: string;
+  saved_secrets: string[];
+}
+
+export interface PlaylistEntry {
+  kind: "message" | "module";
+  id: number;
+}
+export interface Playlist {
+  items: PlaylistEntry[];
+  active: boolean;
+  loaded: boolean;
+  problem: string | null;
+}
+
 export interface LogEntry {
   id: number;
   created_at: string;

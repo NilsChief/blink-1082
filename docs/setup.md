@@ -69,3 +69,10 @@ If something goes wrong, the Update log page has the details, and so does `data/
 Pictures are stored in the sign's memory, so choose "Set up memory" on the Signs page once before you send one. That erases everything stored on the sign, and each message with pictures erases it again.
 
 Test cards on the Signs page show fonts, colors, accents, symbols and a picture, so you can see what your sign supports.
+
+### Modules and playlist
+
+1. On the Modules page, add a module, such as Weather, and check its preview. The weather comes from Open-Meteo and the news from Google News, so the server needs internet access.
+2. On the Playlist page, add modules and messages in the order you want, and choose "Save and start".
+
+The app sends only what changed. Sending a single message stops the playlist. To write your own module, see [backend/modules/README.md](../backend/modules/README.md).

@@ -19,6 +19,8 @@ class SimulatedSign:
         self.sizes: dict[str, int] = {"A": 1024}
         self.pictures: dict[str, bytes] = {}
         self.sounds: list[bytes] = []
+        self.sequence = "A"
+        self.clock = ""
         self._buffer = b""
 
     def feed(self, data: bytes) -> bytes:
@@ -61,6 +63,14 @@ class SimulatedSign:
                 self.files[label] = body[2:]
         elif body.startswith(b"I"):
             self._set_picture(body)
+        elif body.startswith(b"E.SU"):
+            self.sequence = body[4:].decode("ascii")
+            if any(label not in self.sizes for label in self.sequence):
+                self.status |= 0x20
+        elif body.startswith(b"E "):
+            self.clock = body[2:].decode("ascii")
+        elif body == b"E'S":
+            pass
         elif body.startswith((b"E!", b"E(")):
             self.sounds.append(body)
         else:

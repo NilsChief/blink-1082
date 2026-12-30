@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { Part, Picture, TextPart } from "../api/client";
 import { Button, Field, fieldStyle } from "./ui";
 
-const COLORS = {
+export const COLORS = {
   red: "Red",
   green: "Green",
   amber: "Amber",
@@ -16,7 +16,7 @@ const COLORS = {
   mix: "Color mix",
   auto: "Automatic",
 };
-const FONTS = { seven: "Normal", fancy: "Fancy", five: "Small capitals" };
+export const FONTS = { seven: "Normal", fancy: "Fancy", five: "Small capitals" };
 const WIDTHS = { normal: "Normal", wide: "Wide", double: "Double wide" };
 
 const SYMBOLS = {
@@ -44,7 +44,7 @@ const SYMBOLS = {
   "©": "Copyright",
 };
 
-function Choice({
+export function Choice({
   label,
   options,
   value,

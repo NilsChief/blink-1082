@@ -1,0 +1,15 @@
+{
+  "name": "News",
+  "description": "Headlines from an RSS or Atom feed. Starts with Google News top stories, US edition.",
+  "version": "1.0.0",
+  "default_interval_seconds": 900,
+  "min_interval_seconds": 300,
+  "settings": [
+    { "key": "url", "label": "Feed address", "type": "url", "required": true,
+      "default": "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en" },
+    { "key": "title", "label": "Text before the headlines", "type": "text", "default": "NEWS: " },
+    { "key": "count", "label": "Number of headlines", "type": "number", "default": 3, "min": 1, "max": 5 },
+    { "key": "source", "label": "Show where each headline comes from", "type": "yes_no", "default": false }
+  ],
+  "style": { "color": "red", "effect": "rotate", "speed": 4 }
+}

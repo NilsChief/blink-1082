@@ -2,7 +2,7 @@
 
 A web app for managing BetaBrite LED signs on your own network: messages, pictures, effects, live data modules, alerts and a preview.
 
-**Status: Feature 2.** You can add signs, test the connection, write messages that mix fonts, colors, widths and pictures, choose any of the sign's effects, draw or upload pictures, preview everything, and see every update in a log. The Admin page manages the app's look and database. Modules, alerts and schedules come next.
+**Status: Feature 3.** You can add signs, write messages with any of the sign's fonts, colors and effects, draw or upload pictures, and preview everything. Modules bring in the clock, weather, news, any JSON value and text from Home Assistant. A playlist shows messages and modules in turn and keeps them up to date. Alerts and schedules come next.
 
 ## Layout
 

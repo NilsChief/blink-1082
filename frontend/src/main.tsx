@@ -10,13 +10,17 @@ import { Admin } from "./pages/Admin";
 import { Dashboard } from "./pages/Dashboard";
 import { Log } from "./pages/Log";
 import { Messages } from "./pages/Messages";
+import { Modules } from "./pages/Modules";
 import { Pictures } from "./pages/Pictures";
+import { PlaylistPage } from "./pages/Playlist";
 import { Signs } from "./pages/Signs";
 
 const PAGES = [
   ["/", "Dashboard"],
   ["/messages", "Messages"],
   ["/pictures", "Pictures"],
+  ["/modules", "Modules"],
+  ["/playlist", "Playlist"],
   ["/signs", "Signs"],
   ["/log", "Update log"],
   ["/admin", "Admin"],
@@ -63,6 +67,8 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/pictures" element={<Pictures />} />
+          <Route path="/modules" element={<Modules />} />
+          <Route path="/playlist" element={<PlaylistPage />} />
           <Route path="/signs" element={<Signs />} />
           <Route path="/log" element={<Log />} />
           <Route

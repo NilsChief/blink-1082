@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import Settings
 from ..services.database import Database
+from ..services.modules import ModuleService
+from ..services.player import Player
 from ..services.signs import SignService
 
 
@@ -17,6 +19,14 @@ def get_database(request: Request) -> Database:
 
 def get_signs(request: Request) -> SignService:
     return request.app.state.signs
+
+
+def get_modules(request: Request) -> ModuleService:
+    return request.app.state.modules
+
+
+def get_player(request: Request) -> Player:
+    return request.app.state.player
 
 
 def get_settings(request: Request) -> Settings:
@@ -32,6 +42,8 @@ async def get_session(
 
 Db = Annotated[Database, Depends(get_database)]
 Signs = Annotated[SignService, Depends(get_signs)]
+Modules = Annotated[ModuleService, Depends(get_modules)]
+Play = Annotated[Player, Depends(get_player)]
 Config = Annotated[Settings, Depends(get_settings)]
 Session = Annotated[AsyncSession, Depends(get_session)]
 

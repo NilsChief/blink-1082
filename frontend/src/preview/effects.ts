@@ -47,6 +47,7 @@ export const EFFECTS: Record<string, [string, string][]> = {
     ["trumpet", "Trumpet (newer signs)"],
   ],
 };
+export const SPEEDS = ["", "1, slowest", "2", "3", "4, normal", "5, fastest"];
 export const ANIMATIONS = new Set(EFFECTS["Built-in animations"].map(([key]) => key));
 
 const AUTOMATIC = ["roll_left", "wipe_in", "snow", "roll_up", "interlock", "wipe_right", "starburst"];

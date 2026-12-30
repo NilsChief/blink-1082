@@ -1,0 +1,17 @@
+{
+  "name": "Weather",
+  "description": "Current weather and today's forecast from Open-Meteo. Free for non-commercial use, no key needed.",
+  "version": "1.0.0",
+  "default_interval_seconds": 900,
+  "min_interval_seconds": 300,
+  "settings": [
+    { "key": "place", "label": "Place name to show", "type": "text", "default": "Redondo Beach" },
+    { "key": "latitude", "label": "Latitude", "type": "number", "required": true, "default": 33.8492, "min": -90, "max": 90 },
+    { "key": "longitude", "label": "Longitude", "type": "number", "required": true, "default": -118.3884, "min": -180, "max": 180 },
+    { "key": "units", "label": "Units", "type": "choice", "default": "fahrenheit",
+      "options": { "fahrenheit": "Fahrenheit, mph", "celsius": "Celsius, km/h" } },
+    { "key": "forecast", "label": "Show today's high, low and chance of rain", "type": "yes_no", "default": true },
+    { "key": "wind", "label": "Show the wind", "type": "yes_no", "default": false }
+  ],
+  "style": { "color": "green", "effect": "rotate", "speed": 4 }
+}

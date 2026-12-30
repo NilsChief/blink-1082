@@ -5,11 +5,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.tables import Image, Message, Sign
-from ..protocol.commands import Picture, Text, message_commands
+from ..protocol.commands import Picture, Text, message_commands, run_files
 from ..protocol.styles import SOUNDS
 from ..protocol.text import to_sign_codes
+from ..services.player import message_parts
 from ..services.signs import Target
 from .deps import Session, Signs, find
+from .playlists import stop_playlist
 from .schemas import MessageIn, MessageOut, PreviewIn, SendIn, TextPart
 
 router = APIRouter(tags=["messages"])
@@ -88,26 +90,29 @@ async def send_message(message_id: int, data: SendIn, session: Session, service:
     sign = await find(session, Sign, data.sign_id, "sign")
     if not sign.enabled:
         raise HTTPException(409, "This sign is turned off in the app.")
-    parts: list[Text | Picture] = []
     summary = ""
     for part in message.parts:
         if isinstance(part, TextPart):
-            parts.append(Text(part.text, part.color, part.font, part.width, part.flash))
             summary += part.text
         else:
-            image = await find(session, Image, part.image_id, "picture")
-            parts.append(Picture(image.width, image.height, image.pixels))
-            summary += f"[{image.name}]"
+            summary += f"[{(await find(session, Image, part.image_id, 'picture')).name}]"
+    parts = await message_parts(session, [part.model_dump() for part in message.parts])
     need_memory(sign, parts)
+    await stop_playlist(session, sign.id)
     return asdict(
         await service.send(
             Target.of(sign),
-            message_commands(parts, message.display_mode, message.speed),
+            single_message(sign, message_commands(parts, message.display_mode, message.speed)),
             summary,
             "web",
             SOUNDS[message.sound] if message.sound else None,
         )
     )
+
+
+def single_message(sign: Sign, bodies: list[bytes]) -> list[bytes]:
+    """A playlist may have told the sign to run other files, so point it back at file A."""
+    return [*bodies, run_files()] if sign.memory_managed else bodies
 
 
 def need_memory(sign: Sign, parts: list[Text | Picture]) -> None:

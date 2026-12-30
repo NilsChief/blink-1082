@@ -1,0 +1,14 @@
+{
+  "name": "Clock and date",
+  "description": "The time from the sign's own clock, which the app keeps set, and today's date.",
+  "version": "1.0.0",
+  "default_interval_seconds": 60,
+  "min_interval_seconds": 30,
+  "settings": [
+    { "key": "show", "label": "Show", "type": "choice", "default": "both",
+      "options": { "both": "Time and date", "time": "Time only", "date": "Date only" } },
+    { "key": "date_format", "label": "Date", "type": "choice", "default": "long",
+      "options": { "long": "Wed Dec 30", "us": "12/30/26", "day_first": "30 Dec 2026", "iso": "2026-12-30" } }
+  ],
+  "style": { "color": "amber", "effect": "hold", "speed": 3 }
+}
