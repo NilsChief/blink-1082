@@ -45,6 +45,8 @@ class Web:
             raise ModuleError("The website took too long to answer.") from err
         except (httpx.HTTPError, httpx.InvalidURL, ValueError) as err:
             raise ModuleError(f"The website could not be reached: {err}") from err
+        if answer.status_code == 429:
+            raise ModuleError("The website has had too many requests. The app will try again.")
         if answer.status_code >= 400:
             raise ModuleError(f"The website answered with error {answer.status_code}.")
         return data
