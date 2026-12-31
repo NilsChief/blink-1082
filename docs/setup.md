@@ -70,9 +70,20 @@ Pictures are stored in the sign's memory, so choose "Set up memory" on the Signs
 
 Test cards on the Signs page show fonts, colors, accents, symbols and a picture, so you can see what your sign supports.
 
-### Modules and playlist
+### Modules and playlists
 
 1. On the Modules page, add a module, such as Weather, and check its preview. The weather comes from Open-Meteo and the news from Google News, so the server needs internet access.
-2. On the Playlist page, add modules and messages in the order you want, and choose "Save and start".
+2. On the Playlists page, enter a name, add modules and messages in the order you want, and choose "Save and start".
 
 The app sends only what changed. Sending a single message stops the playlist. To write your own module, see [backend/modules/README.md](../backend/modules/README.md).
+
+### Alerts and schedules
+
+- An alert on the Alerts page takes over the sign until it ends or you end it. It works without the sign's memory. The page also shows how to send alerts from Home Assistant.
+- The Schedules page starts playlists, keeps the sign dark in quiet hours and sets the sign's clock. Times follow `TZ` in `.env`.
+
+Other programs can send an alert with one request. Leave out `sign_id` to reach every sign:
+
+```
+curl -X POST http://YOUR_SERVER:8082/api/alerts -H "Content-Type: application/json" -d '{"text": "Door open", "minutes": 5, "beep": true}'
+```

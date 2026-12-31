@@ -1,9 +1,10 @@
 """The database tables the app uses so far. database/001_create_database.sql creates them."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any
 
 from sqlalchemy import JSON, BigInteger, ForeignKey
+from sqlalchemy.dialects.mysql import SET
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -90,6 +91,34 @@ class PlaylistItem(Base):
     position: Mapped[int]
     message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id"))
     module_id: Mapped[int | None] = mapped_column(ForeignKey("modules.id"))
+
+
+class Schedule(Base):
+    __tablename__ = "schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sign_id: Mapped[int] = mapped_column(ForeignKey("signs.id"))
+    name: Mapped[str]
+    action: Mapped[str]
+    playlist_id: Mapped[int | None] = mapped_column(ForeignKey("playlists.id"))
+    days: Mapped[set[str]] = mapped_column(SET("mon", "tue", "wed", "thu", "fri", "sat", "sun"))
+    start_time: Mapped[time]
+    end_time: Mapped[time | None]
+    enabled: Mapped[bool] = mapped_column(default=True)
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sign_id: Mapped[int | None] = mapped_column(ForeignKey("signs.id"))
+    source: Mapped[str]
+    text: Mapped[str]
+    color: Mapped[str]
+    display_mode: Mapped[str]
+    beep: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    expires_at: Mapped[datetime]
+    # Set once the alert is off the sign, which can be later than expires_at.
+    cleared_at: Mapped[datetime | None]
 
 
 class UpdateLog(Base):

@@ -57,7 +57,7 @@ class SimulatedSign:
             self._set_memory(body[2:].decode("ascii"))
         elif body.startswith(b"A") and len(body) >= 2:
             label = chr(body[1])
-            if len(body) - 2 > self.sizes.get(label, 0):
+            if len(body) - 2 > (125 if label == "0" else self.sizes.get(label, 0)):
                 self.status |= 0x20
             else:
                 self.files[label] = body[2:]

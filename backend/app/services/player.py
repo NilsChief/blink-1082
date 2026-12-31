@@ -1,4 +1,4 @@
-"""Runs modules on time and keeps each sign's playlist up to date."""
+"""Runs modules and schedules on time, and keeps each sign's playlist and alerts up to date."""
 
 import asyncio
 import logging
@@ -6,13 +6,16 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..models.tables import Image, Message, Module, Playlist, PlaylistItem, Sign, utcnow
+from ..models.tables import Image, Message, Module, Playlist, PlaylistItem, Schedule, Sign, utcnow
 from ..protocol.commands import Item, Picture, Program, Text, build_program, set_clock
+from ..protocol.styles import SOUNDS
+from .alerts import Overlay, mark_ended, quiet_now, wanted_overlay
 from .database import Database
 from .modules import ModuleService, current_parts, style_of
+from .schedule import is_due
 from .signs import RETRY_DELAYS, Result, SignService, Target
 
 log = logging.getLogger("blink.player")
@@ -22,6 +25,7 @@ CLOCK_SECONDS = 6 * 60 * 60
 MODULE_ROOM = 1200
 # Failed modules are tried again after this long, or sooner if they run more often.
 MODULE_RETRY = timedelta(minutes=5)
+RESTART_GRACE = timedelta(minutes=2)
 
 
 @dataclass
@@ -36,10 +40,28 @@ class Playing:
     problem: str | None = None
 
 
+@dataclass
+class Covering:
+    """The alert or quiet hours that the app last put on a sign."""
+
+    known: bool = False
+    key: str | None = None
+    erased: int = 0
+    failures: int = 0
+    failed_key: str | None = None
+    next_try: float = 0
+
+
 class Player:
     def __init__(self, database: Database, signs: SignService, modules: ModuleService):
         self._db, self._signs, self._modules = database, signs, modules
         self._playing: dict[int, Playing] = {}
+        self._covering: dict[int, Covering] = {}
+        self._quiet: set[int] = set()
+        self._beeped: set[str] = set()
+        # Local time without a zone, like the times that people enter. Looking back a little
+        # catches what was due during a restart.
+        self._checked = datetime.now() - RESTART_GRACE
         self._busy: dict[tuple[str, int], asyncio.Task] = {}
         self._wake = asyncio.Event()
         self._loop: asyncio.Task | None = None
@@ -60,10 +82,14 @@ class Player:
     def restart(self, sign_id: int) -> None:
         """Forget what is on the sign, so that everything is sent again."""
         self._playing.pop(sign_id, None)
+        self._covering.pop(sign_id, None)
         self.wake()
 
     def problem(self, sign_id: int) -> str | None:
         return self._playing[sign_id].problem if sign_id in self._playing else None
+
+    def is_quiet(self, sign_id: int) -> bool:
+        return sign_id in self._quiet
 
     def is_loaded(self, sign_id: int) -> bool:
         playing = self._playing.get(sign_id)
@@ -106,28 +132,126 @@ class Player:
 
     async def _tick(self) -> None:
         async with self._db.session() as session:
-            modules = list(await session.scalars(select(Module).where(Module.enabled)))
-            active = list(
-                await session.execute(
-                    select(Sign, Playlist.id)
-                    .join(Playlist, Playlist.sign_id == Sign.id)
-                    .where(Playlist.is_active, Sign.enabled)
-                )
-            )
-            for module in modules:
+            await self._run_schedules(session)
+            for module in await session.scalars(select(Module).where(Module.enabled)):
                 if ("module", module.id) not in self._busy and self._is_due(module):
                     self._start("module", module.id, self._run_module(module))
-            for sign, playlist_id in active:
-                playing = self._playing.setdefault(sign.id, Playing())
-                if ("sign", sign.id) in self._busy or time.monotonic() < playing.next_try:
+            signs = {sign.id: sign for sign in await session.scalars(select(Sign))}
+            active = {
+                playlist.sign_id: playlist.id
+                for playlist in await session.scalars(select(Playlist).where(Playlist.is_active))
+            }
+            for sign_id in set(self._playing) - set(active):
+                del self._playing[sign_id]
+            self._quiet = {s for s in signs if await quiet_now(session, s, datetime.now())}
+            for sign in signs.values():
+                if not sign.enabled or ("sign", sign.id) in self._busy:
                     continue
-                if not sign.memory_managed:
-                    playing.problem = "Choose Set up memory for this sign on the Signs page first."
-                    continue
-                items = await self._items(session, playlist_id)
-                self._start("sign", sign.id, self._show(Target.of(sign), items, playing))
-        for sign_id in set(self._playing) - {sign.id for sign, _ in active}:
-            del self._playing[sign_id]
+                # Alerts go first. The playlist follows at the next tick.
+                if not await self._cover(session, sign) and sign.id in active:
+                    await self._play(session, sign, active[sign.id])
+
+    async def _run_schedules(self, session) -> None:
+        now = datetime.now()
+        # When the clocks go back, wait until they pass the last check again.
+        if now <= self._checked:
+            return
+        last, self._checked = self._checked, now
+        rows = await session.execute(
+            select(Schedule, Sign)
+            .join(Sign, Schedule.sign_id == Sign.id)
+            .where(Schedule.enabled, Sign.enabled, Schedule.action != "quiet_hours")
+            .order_by(Schedule.start_time)
+        )
+        for rule, sign in list(rows):
+            if not is_due(rule, last, now):
+                continue
+            target = Target.of(sign)
+            if rule.action == "activate_playlist":
+                await activate_playlist(session, sign.id, rule.playlist_id)
+                self.restart(sign.id)
+                await self._signs.record(target, "schedule", Result("info"), rule.name, rule.name)
+            else:
+                self._start("clock", sign.id, self.set_clock(target, rule.name))
+
+    async def set_clock(self, target: Target, source: str) -> Result:
+        return await self._signs.send(
+            target,
+            set_clock(datetime.now()),
+            "Set the sign's clock",
+            source,
+            action="clock sync",
+            keep_trying=False,
+            replace=False,
+        )
+
+    async def _cover(self, session, sign: Sign) -> bool:
+        """Put an alert or quiet hours on the sign, or take them off. True if it's working on it."""
+        overlay = await wanted_overlay(session, sign.id, datetime.now())
+        covering = self._covering.setdefault(sign.id, Covering())
+        erased = self._signs.erased[sign.id]
+        if covering.known:
+            lost = overlay.key is not None and covering.erased != erased
+            done = overlay.key == covering.key and not lost
+        else:
+            # After a restart, only alerts that ran out or quiet hours can have been left behind.
+            has_quiet = await session.scalar(
+                select(Schedule.id)
+                .where(Schedule.sign_id == sign.id, Schedule.action == "quiet_hours")
+                .limit(1)
+            )
+            done = overlay.key is None and not overlay.ended and not has_quiet
+        if done:
+            covering.known, covering.key = True, overlay.key
+            if overlay.ended:
+                await mark_ended(session, overlay.ended)
+            return False
+        # Something new doesn't wait for the retry of what failed before.
+        if overlay.key == covering.failed_key and time.monotonic() < covering.next_try:
+            return False
+        self._start("sign", sign.id, self._send_overlay(Target.of(sign), overlay, covering))
+        return True
+
+    async def _send_overlay(self, target: Target, overlay: Overlay, covering: Covering) -> None:
+        if overlay.key != covering.failed_key:
+            covering.failures = 0
+        beep = overlay.beep and overlay.key not in self._beeped
+        erased = self._signs.erased[target.id]
+        outcome = await self._signs.send(
+            target,
+            [overlay.body],
+            overlay.description,
+            overlay.source,
+            SOUNDS["short"] if beep else None,
+            action=overlay.action,
+            keep_trying=False,
+            log_failure=covering.failures == 0,
+            replace=False,
+        )
+        if outcome.result in ("confirmed", "sent_unconfirmed"):
+            covering.known, covering.key, covering.erased = True, overlay.key, erased
+            covering.failures = 0
+            if beep and overlay.key:
+                self._beeped.add(overlay.key)
+            if overlay.ended:
+                async with self._db.session() as session:
+                    await mark_ended(session, overlay.ended)
+        elif outcome.result == "failed":
+            wait = RETRY_DELAYS[min(covering.failures, len(RETRY_DELAYS) - 1)]
+            covering.failures += 1
+            covering.failed_key = overlay.key
+            covering.next_try = time.monotonic() + wait
+        self.wake()
+
+    async def _play(self, session, sign: Sign, playlist_id: int) -> None:
+        playing = self._playing.setdefault(sign.id, Playing())
+        if time.monotonic() < playing.next_try:
+            return
+        if not sign.memory_managed:
+            playing.problem = "Choose Set up memory for this sign on the Signs page first."
+            return
+        items = await self._items(session, playlist_id)
+        self._start("sign", sign.id, self._show(Target.of(sign), items, playing))
 
     def _is_due(self, module: Module) -> bool:
         kind = self._modules.type_of(module)
@@ -212,6 +336,16 @@ class Player:
             wait = RETRY_DELAYS[min(playing.failures, len(RETRY_DELAYS) - 1)]
             playing.failures += 1
             playing.next_try = time.monotonic() + wait
+
+
+async def activate_playlist(session, sign_id: int, playlist_id: int | None) -> None:
+    """Make this the sign's only running playlist. None stops them all."""
+    await session.execute(
+        update(Playlist)
+        .where(Playlist.sign_id == sign_id)
+        .values(is_active=Playlist.id == playlist_id if playlist_id else False)
+    )
+    await session.commit()
 
 
 async def message_parts(session, content: list[dict]) -> list[Text | Picture]:

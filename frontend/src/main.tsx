@@ -7,12 +7,14 @@ import { applyAppearance, DEFAULT_APPEARANCE } from "./appearance";
 import { Notice } from "./components/ui";
 import "./index.css";
 import { Admin } from "./pages/Admin";
+import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
 import { Log } from "./pages/Log";
 import { Messages } from "./pages/Messages";
 import { Modules } from "./pages/Modules";
 import { Pictures } from "./pages/Pictures";
-import { PlaylistPage } from "./pages/Playlist";
+import { Playlists } from "./pages/Playlists";
+import { Schedules } from "./pages/Schedules";
 import { Signs } from "./pages/Signs";
 
 const PAGES = [
@@ -20,7 +22,9 @@ const PAGES = [
   ["/messages", "Messages"],
   ["/pictures", "Pictures"],
   ["/modules", "Modules"],
-  ["/playlist", "Playlist"],
+  ["/playlists", "Playlists"],
+  ["/alerts", "Alerts"],
+  ["/schedules", "Schedules"],
   ["/signs", "Signs"],
   ["/log", "Update log"],
   ["/admin", "Admin"],
@@ -68,7 +72,9 @@ function App() {
           <Route path="/messages" element={<Messages />} />
           <Route path="/pictures" element={<Pictures />} />
           <Route path="/modules" element={<Modules />} />
-          <Route path="/playlist" element={<PlaylistPage />} />
+          <Route path="/playlists" element={<Playlists />} />
+          <Route path="/alerts" element={<Alerts />} />
+          <Route path="/schedules" element={<Schedules />} />
           <Route path="/signs" element={<Signs />} />
           <Route path="/log" element={<Log />} />
           <Route

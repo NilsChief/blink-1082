@@ -8,10 +8,9 @@ from ..models.tables import Image, Message, Sign
 from ..protocol.commands import Picture, Text, message_commands, run_files
 from ..protocol.styles import SOUNDS
 from ..protocol.text import to_sign_codes
-from ..services.player import message_parts
+from ..services.player import activate_playlist, message_parts
 from ..services.signs import Target
 from .deps import Session, Signs, find
-from .playlists import stop_playlist
 from .schemas import MessageIn, MessageOut, PreviewIn, SendIn, TextPart
 
 router = APIRouter(tags=["messages"])
@@ -98,7 +97,7 @@ async def send_message(message_id: int, data: SendIn, session: Session, service:
             summary += f"[{(await find(session, Image, part.image_id, 'picture')).name}]"
     parts = await message_parts(session, [part.model_dump() for part in message.parts])
     need_memory(sign, parts)
-    await stop_playlist(session, sign.id)
+    await activate_playlist(session, sign.id, None)
     return asdict(
         await service.send(
             Target.of(sign),

@@ -19,7 +19,12 @@ router = APIRouter(tags=["admin"])
 @router.get("/health")
 async def health(database: Db) -> dict:
     problem = await database.problem()
-    return {"status": "ok", "database": problem is None, "database_problem": problem}
+    return {
+        "status": "ok",
+        "database": problem is None,
+        "database_problem": problem,
+        "time": time.strftime("%H:%M"),
+    }
 
 
 @router.get("/settings")

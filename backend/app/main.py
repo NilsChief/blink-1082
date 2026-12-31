@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError
 
 from . import VERSION
-from .api import admin, images, messages, modules, playlists, signs
+from .api import admin, alerts, images, messages, modules, playlists, schedules, signs
 from .core.config import Settings
 from .core.logs import set_up_logging
 from .models.tables import AppSetting, UpdateLog, utcnow
@@ -83,7 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": f"That could not be saved or read. {explain(err)}"}, 500)
 
     api = APIRouter(prefix="/api")
-    for routes in (signs, messages, images, modules, playlists, admin):
+    for routes in (signs, messages, images, modules, playlists, alerts, schedules, admin):
         api.include_router(routes.router)
     app.include_router(api)
 

@@ -5,25 +5,28 @@ from sqlalchemy import select
 
 from ..models.tables import Sign
 from ..protocol import commands
+from ..services.player import Player, activate_playlist
 from ..services.signs import Result, SignService, Target
 from ..services.test_cards import CARDS
 from .deps import Play, Session, Signs, find
 from .messages import need_memory, single_message
-from .playlists import stop_playlist
 from .schemas import ConfirmIn, SignIn, SignOut
 
 router = APIRouter(prefix="/signs", tags=["signs"])
 
 
-def _out(sign: Sign, service: SignService) -> SignOut:
+def _out(sign: Sign, service: SignService, player: Player) -> SignOut:
     out = SignOut.model_validate(sign)
     out.retrying = service.is_retrying(sign.id)
+    out.quiet = player.is_quiet(sign.id)
     return out
 
 
 @router.get("")
-async def list_signs(session: Session, service: Signs) -> list[SignOut]:
-    return [_out(s, service) for s in await session.scalars(select(Sign).order_by(Sign.name))]
+async def list_signs(session: Session, service: Signs, player: Play) -> list[SignOut]:
+    return [
+        _out(s, service, player) for s in await session.scalars(select(Sign).order_by(Sign.name))
+    ]
 
 
 @router.get("/test-cards")
@@ -40,12 +43,12 @@ async def list_test_cards() -> list[dict]:
 
 
 @router.post("", status_code=201)
-async def add_sign(data: SignIn, session: Session, service: Signs) -> SignOut:
+async def add_sign(data: SignIn, session: Session, service: Signs, player: Play) -> SignOut:
     sign = Sign(**data.model_dump())
     session.add(sign)
     await session.commit()
     await service.record(Target.of(sign), "sign added", Result("info"))
-    return _out(sign, service)
+    return _out(sign, service, player)
 
 
 @router.put("/{sign_id}")
@@ -68,7 +71,7 @@ async def change_sign(
     service.forget(sign_id)
     player.restart(sign_id)
     await service.record(Target.of(sign), "sign changed", Result("info"))
-    return _out(sign, service)
+    return _out(sign, service, player)
 
 
 @router.delete("/{sign_id}", status_code=204)
@@ -86,13 +89,21 @@ async def test_sign(sign_id: int, session: Session, service: Signs) -> dict:
     return await service.check(Target.of(await find(session, Sign, sign_id, "sign")))
 
 
+@router.post("/{sign_id}/clock")
+async def set_sign_clock(sign_id: int, session: Session, player: Play) -> dict:
+    sign = await find(session, Sign, sign_id, "sign")
+    if not sign.enabled:
+        raise HTTPException(409, "This sign is turned off in the app.")
+    return asdict(await player.set_clock(Target.of(sign), "web"))
+
+
 @router.post("/{sign_id}/memory")
 async def set_up_memory(sign_id: int, data: ConfirmIn, session: Session, service: Signs) -> dict:
     """Erase everything stored on the sign and make room for the app's messages."""
     sign = await find(session, Sign, sign_id, "sign")
     if not sign.enabled:
         raise HTTPException(409, "This sign is turned off in the app.")
-    await stop_playlist(session, sign.id)
+    await activate_playlist(session, sign.id, None)
     outcome = await service.send(
         Target.of(sign), [commands.set_up_memory()], "Erased and set up the sign's memory", "web"
     )
@@ -115,7 +126,7 @@ async def send_test_card(sign_id: int, key: str, session: Session, service: Sign
         raise HTTPException(409, "This sign is turned off in the app.")
     card = CARDS[key]
     need_memory(sign, card.parts)
-    await stop_playlist(session, sign.id)
+    await activate_playlist(session, sign.id, None)
     return asdict(
         await service.send(
             Target.of(sign),

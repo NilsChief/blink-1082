@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import type { LogEntry, Sign } from "../api/client";
+import type { Alert, LogEntry, Sign } from "../api/client";
 import { useLoad } from "../api/useLoad";
 import { LogTable } from "../components/LogTable";
 import { Notice, PageTitle, Panel } from "../components/ui";
@@ -7,7 +7,8 @@ import { Notice, PageTitle, Panel } from "../components/ui";
 export function Dashboard() {
   const signs = useLoad<Sign[]>("/signs", 10_000);
   const log = useLoad<LogEntry[]>("/log?limit=8", 10_000);
-  const error = signs.error ?? log.error;
+  const alerts = useLoad<Alert[]>("/alerts", 10_000);
+  const error = signs.error ?? log.error ?? alerts.error;
 
   return (
     <div className="space-y-6">
@@ -28,6 +29,18 @@ export function Dashboard() {
                     ? `Last reached ${new Date(sign.last_seen_at).toLocaleString()}`
                     : "Not reached yet"}
             </p>
+            {sign.enabled && sign.quiet && <p className="mt-2 text-sm">Quiet hours are on, so the sign is dark.</p>}
+            {alerts.data
+              ?.filter((alert) => alert.sign_id === sign.id && alert.state === "active")
+              .slice(0, 1)
+              .map((alert) => (
+                <p key={alert.id} className="mt-2 text-sm">
+                  Showing an alert:{" "}
+                  <Link to="/alerts" className="underline">
+                    {alert.text}
+                  </Link>
+                </p>
+              ))}
           </Panel>
         ))}
       </div>

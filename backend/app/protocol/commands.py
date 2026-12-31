@@ -8,6 +8,8 @@ from .styles import COLORS, FLASH_OFF, FLASH_ON, FONTS, MODES, SPEEDS, WIDTH_OFF
 from .text import encode, to_sign_codes
 
 DEFAULT_LABEL = "A"
+# A file that hides all others while it has text. It needs no memory setup.
+PRIORITY_LABEL = "0"
 # Size given to message file A when the app sets up the sign's memory.
 TEXT_FILE_BYTES = 2048
 # Files for pictures, in the order they appear in a message.

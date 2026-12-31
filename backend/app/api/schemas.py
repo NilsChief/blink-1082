@@ -52,6 +52,7 @@ class SignOut(BaseModel):
     memory_managed: bool
     last_seen_at: UtcTime | None
     retrying: bool = False
+    quiet: bool = False
 
 
 class ImageIn(BaseModel):

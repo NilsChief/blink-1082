@@ -297,7 +297,7 @@ export function Modules() {
       <PageTitle title="Modules" />
       <p className="text-quiet">
         Modules fetch live information. Turn one on here, then add it to a sign's{" "}
-        <Link to="/playlist" className="underline">
+        <Link to="/playlists" className="underline">
           playlist
         </Link>
         .

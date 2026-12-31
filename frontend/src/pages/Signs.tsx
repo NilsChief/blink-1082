@@ -159,6 +159,14 @@ function SignCard({
       onChanged();
     });
 
+  const setClock = () =>
+    run("Setting the clock...", async () => {
+      const { result, error } = await post<SendResult>(`/signs/${sign.id}/clock`);
+      if (result === "confirmed") setNotice({ tone: "good", text: "The sign's clock now matches the server." });
+      else setNotice({ tone: result === "failed" ? "bad" : "warn", text: error ?? "" });
+      onChanged();
+    });
+
   const sendCard = () =>
     run("Sending...", async () => {
       setNotice(describeResult(await post<SendResult>(`/signs/${sign.id}/test-cards/${cardKey}`), sign));
@@ -183,6 +191,9 @@ function SignCard({
         </Button>
         <Button disabled={!!busy} onClick={onEdit}>
           Edit
+        </Button>
+        <Button disabled={!!busy || !sign.enabled} onClick={setClock}>
+          Set clock
         </Button>
         <Button disabled={!!busy || !sign.enabled} onClick={() => setAsking("memory")}>
           {sign.memory_managed ? "Set up memory again" : "Set up memory"}

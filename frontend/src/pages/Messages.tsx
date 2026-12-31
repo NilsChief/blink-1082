@@ -36,7 +36,7 @@ function summary(message: Message, pictures: Picture[]) {
 
 export function Messages() {
   const messages = useLoad<Message[]>("/messages");
-  const signs = useLoad<Sign[]>("/signs");
+  const signs = useLoad<Sign[]>("/signs", 30_000);
   const images = useLoad<Picture[]>("/images");
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY);
@@ -50,7 +50,7 @@ export function Messages() {
   const sign = available.find((item) => item.id === signId) ?? available[0];
   const pictures = images.data ?? NO_PICTURES;
   const letters = form.parts.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0);
-  const playing = useLoad<Playlist>(sign ? `/signs/${sign.id}/playlist` : null);
+  const playlists = useLoad<Playlist[]>(sign ? `/signs/${sign.id}/playlists` : null);
   const change = (part: Partial<MessageInput>) => setForm({ ...form, ...part });
 
   // The server decides how text looks on the sign, so the preview can't disagree with it.
@@ -117,7 +117,7 @@ export function Messages() {
     if (!sign) return;
     const result = await post<SendResult>(`/messages/${id}/send`, { sign_id: sign.id });
     setNotice(describeResult(result, sign));
-    void playing.reload();
+    void playlists.reload();
   }
 
   const error = messages.error ?? signs.error ?? images.error;
@@ -240,13 +240,16 @@ export function Messages() {
             <Button kind="main" type="submit" value="send" disabled={busy || !sign}>
               {busy ? "Working..." : sign ? `Save and send to ${sign.name}` : "Add a sign to send"}
             </Button>
-            {playing.data?.active && (
+            {playlists.data?.some((playlist) => playlist.active) && (
               <span className="text-sm text-quiet">Sending stops the playlist on {sign?.name}.</span>
             )}
             <Button type="submit" value="save" disabled={busy}>
               Save only
             </Button>
           </div>
+          {sign?.quiet && (
+            <Notice tone="warn">Quiet hours are on. {sign.name} stays dark and shows new messages afterwards.</Notice>
+          )}
           {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         </form>
       </Panel>

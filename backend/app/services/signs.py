@@ -70,6 +70,8 @@ class SignService:
         self._lines: defaultdict[tuple, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._newest: defaultdict[int, int] = defaultdict(int)
         self._retries: dict[int, asyncio.Task] = {}
+        # How often each sign's memory was erased, which may also remove an alert.
+        self.erased: defaultdict[int, int] = defaultdict(int)
         self._simulators: defaultdict[int, SimulatedSign] = defaultdict(SimulatedSign)
 
     async def close(self) -> None:
@@ -96,9 +98,14 @@ class SignService:
         action: str = "send",
         keep_trying: bool = True,
         log_failure: bool = True,
+        replace: bool = True,
     ) -> Result:
-        """Send now. If the sign is offline, keep trying in the background."""
-        self.forget(target.id)
+        """Send now. If the sign is offline, keep trying in the background.
+
+        `replace` drops an older message that is still waiting for the sign.
+        """
+        if replace:
+            self.forget(target.id)
         turn = self._newest[target.id]
         started = time.monotonic()
         outcome = await self._attempt(target, bodies, sound, turn)
@@ -175,6 +182,8 @@ class SignService:
         try:
             await self._write(link, target, commands.CLEAR_STATUS)
             for body in bodies:
+                if body.startswith(b"E$"):
+                    self.erased[target.id] += 1
                 await self._write(link, target, body)
             await self._write(link, target, commands.READ_STATUS)
             reply = await link.read_reply(REPLY_TIMEOUT)

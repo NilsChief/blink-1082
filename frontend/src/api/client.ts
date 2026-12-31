@@ -9,6 +9,8 @@ export interface Sign {
   memory_managed: boolean;
   last_seen_at: string | null;
   retrying: boolean;
+  /** Quiet hours are on now. */
+  quiet: boolean;
 }
 export type SignInput = Pick<Sign, "name" | "connection_type" | "host" | "port" | "enabled">;
 
@@ -121,10 +123,48 @@ export interface PlaylistEntry {
   id: number;
 }
 export interface Playlist {
+  id: number;
+  name: string;
   items: PlaylistEntry[];
   active: boolean;
   loaded: boolean;
   problem: string | null;
+}
+
+export interface AlertInput {
+  text: string;
+  /** Null means every sign. */
+  sign_id: number | null;
+  color: string;
+  display_mode: string;
+  minutes: number;
+  beep: boolean;
+}
+export interface Alert {
+  id: number;
+  sign_id: number;
+  text: string;
+  color: string;
+  display_mode: string;
+  source: string;
+  created_at: string;
+  expires_at: string;
+  state: "active" | "ended";
+}
+
+export type ScheduleAction = "activate_playlist" | "quiet_hours" | "clock_sync";
+export interface ScheduleInput {
+  sign_id: number;
+  name: string;
+  action: ScheduleAction;
+  playlist_id: number | null;
+  days: string[];
+  start_time: string;
+  end_time: string | null;
+  enabled: boolean;
+}
+export interface Schedule extends ScheduleInput {
+  id: number;
 }
 
 export interface LogEntry {
