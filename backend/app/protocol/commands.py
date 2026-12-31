@@ -20,7 +20,10 @@ PLAYLIST_LABELS = "BCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 CLEAR_STATUS = b"E4"
 READ_STATUS = b"F*"
 READ_GENERAL_INFO = b'F"'
+READ_RUN_TIMES = b"F)"
 CALL_TIME = b"\x13"
+# Half spaces, which show nothing. A sign may treat a message with only normal spaces as empty.
+DARK = b"~ ~"
 SPEAKER_ON = b"E!00"
 
 # Bits of the serial error status register, from the protocol manual, table 16.
@@ -94,6 +97,17 @@ def write_picture(picture: Picture, label: str) -> bytes:
 
 # Bytes of write_picture() before the first row. The sign needs a pause after them.
 PICTURE_HEAD = 6
+
+
+def write_dark(label: str = DEFAULT_LABEL) -> bytes:
+    """Write a message file that lights no dots."""
+    return write_message([Text("")], mode="hold", label=label) + DARK
+
+
+def priority_running(body: bytes) -> bool | None:
+    """Whether the sign shows its priority file, from the reply to READ_RUN_TIMES."""
+    match = re.match(rb"E\)0(FE|FF)", body)
+    return match[1] == b"FF" if match else None
 
 
 def set_up_memory(

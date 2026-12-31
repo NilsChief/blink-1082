@@ -162,8 +162,13 @@ function SignCard({
   const setClock = () =>
     run("Setting the clock...", async () => {
       const { result, error } = await post<SendResult>(`/signs/${sign.id}/clock`);
-      if (result === "confirmed") setNotice({ tone: "good", text: "The sign's clock now matches the server." });
-      else setNotice({ tone: result === "failed" ? "bad" : "warn", text: error ?? "" });
+      if (result === "failed") setNotice({ tone: "bad", text: error ?? "" });
+      else {
+        // Reading the time back is the best proof that it was set.
+        const { info } = await post<TestResult>(`/signs/${sign.id}/test`);
+        if (info) setNotice({ tone: "good", text: `The sign's clock now says ${info.sign_time}.` });
+        else setNotice({ tone: "warn", text: error ?? "The time was sent, but the sign didn't say what its clock shows." });
+      }
       onChanged();
     });
 

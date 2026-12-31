@@ -12,8 +12,8 @@ class Rule(Protocol):
     end_time: time | None
 
 
-def is_quiet(rule: Rule, now: datetime) -> bool:
-    """Whether now is inside a rule's hours. The days are those on which the hours begin."""
+def is_within(rule: Rule, now: datetime) -> bool:
+    """Whether now is between a rule's start and end. Its days are those on which it starts."""
     assert rule.end_time is not None
     today, yesterday = DAYS[now.weekday()], DAYS[now.weekday() - 1]
     clock = now.time()

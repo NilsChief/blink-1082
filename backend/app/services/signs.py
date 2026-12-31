@@ -21,6 +21,8 @@ log = logging.getLogger("blink.signs")
 
 # How long to give the sign to act on a command before sending the next.
 SETTLE = 0.3
+# Setting the clock keeps the sign busy for longer.
+CLOCK_SETTLE = 1.0
 MEMORY_SETTLE = 1.0
 # The sign can't receive while it beeps. The manual asks for at least 3 seconds.
 SOUND_SETTLE = 3.0
@@ -70,7 +72,7 @@ class SignService:
         self._lines: defaultdict[tuple, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._newest: defaultdict[int, int] = defaultdict(int)
         self._retries: dict[int, asyncio.Task] = {}
-        # How often each sign's memory was erased, which may also remove an alert.
+        # How often each sign's memory or running order was changed, which may end an alert.
         self.erased: defaultdict[int, int] = defaultdict(int)
         self._simulators: defaultdict[int, SimulatedSign] = defaultdict(SimulatedSign)
 
@@ -174,7 +176,12 @@ class SignService:
             packet = packet[split:]
         await link.write(packet)
         if real:
-            settle = {b"E$": MEMORY_SETTLE, b"E(": SOUND_SETTLE}.get(body[:2], SETTLE)
+            settle = {
+                b"E$": MEMORY_SETTLE,
+                b"E(": SOUND_SETTLE,
+                b"E ": CLOCK_SETTLE,
+                b"E'": CLOCK_SETTLE,
+            }.get(body[:2], SETTLE)
             await asyncio.sleep(len(packet) * seconds_per_byte + settle)
 
     async def _deliver(self, target: Target, bodies: list[bytes], sound: bytes | None) -> Result:
@@ -182,11 +189,18 @@ class SignService:
         try:
             await self._write(link, target, commands.CLEAR_STATUS)
             for body in bodies:
-                if body.startswith(b"E$"):
+                if body.startswith((b"E$", b"E.")):
                     self.erased[target.id] += 1
                 await self._write(link, target, body)
             await self._write(link, target, commands.READ_STATUS)
             reply = await link.read_reply(REPLY_TIMEOUT)
+            if reply is None:
+                # The sign may have been busy with the last command.
+                await self._write(link, target, commands.READ_STATUS)
+                reply = await link.read_reply(REPLY_TIMEOUT)
+            note = None
+            if reply and bodies[-1] == commands.write_dark(commands.PRIORITY_LABEL):
+                note = await self._check_dark(link, target)
             if sound:
                 await self._write(link, target, commands.SPEAKER_ON)
                 await self._write(link, target, sound)
@@ -198,7 +212,21 @@ class SignService:
             errors = commands.status_errors(parse_reply(reply))
         except ValueError as err:
             return Result("sent_unconfirmed", str(err))
-        return Result("failed", " ".join(errors)) if errors else Result("confirmed")
+        return Result("failed", " ".join(errors)) if errors else Result("confirmed", note)
+
+    async def _check_dark(self, link: Link, target: Target) -> str | None:
+        """Ask if the sign really runs the dark text, because a sign may skip an empty one."""
+        await self._write(link, target, commands.READ_RUN_TIMES)
+        reply = await link.read_reply(REPLY_TIMEOUT)
+        try:
+            running = commands.priority_running(parse_reply(reply)) if reply else None
+        except ReplyError:
+            running = None
+        if running:
+            return None
+        if running is None:
+            return "The sign didn't say if it went dark, so check it by eye."
+        return "The sign says that it ignored the dark text, so it may still be lit."
 
     async def check(self, target: Target) -> dict:
         """Test the connection. This reads from the sign and does not change it."""

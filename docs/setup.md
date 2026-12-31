@@ -80,7 +80,7 @@ The app sends only what changed. Sending a single message stops the playlist. To
 ### Alerts and schedules
 
 - An alert on the Alerts page takes over the sign until it ends or you end it. It works without the sign's memory. The page also shows how to send alerts from Home Assistant.
-- The Schedules page starts playlists, keeps the sign dark in quiet hours and sets the sign's clock. Times follow `TZ` in `.env`.
+- The Schedules page starts and ends playlists, keeps the sign dark in quiet hours and sets the sign's clock. Times follow `TZ` in `.env`.
 
 Other programs can send an alert with one request. Leave out `sign_id` to reach every sign:
 

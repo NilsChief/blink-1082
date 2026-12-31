@@ -6,14 +6,14 @@ from datetime import datetime
 from sqlalchemy import select, update
 
 from ..models.tables import Alert, Schedule, utcnow
-from ..protocol.commands import PRIORITY_LABEL, Text, write_message
+from ..protocol.commands import PRIORITY_LABEL, Text, write_dark, write_message
 from ..protocol.text import encode, to_sign_codes
-from .schedule import is_quiet
+from .schedule import is_within
 
 # The priority file holds 125 bytes, including the codes for the effect, color and font.
 PRIORITY_BYTES = 125
 CLEAR = b"A" + PRIORITY_LABEL.encode("ascii")
-BLANK = write_message([Text(" ")], mode="hold", label=PRIORITY_LABEL)
+BLANK = write_dark(PRIORITY_LABEL)
 
 
 def alert_body(text: str, color: str, mode: str) -> bytes:
@@ -82,7 +82,7 @@ async def quiet_now(session, sign_id: int, now: datetime) -> bool:
             Schedule.sign_id == sign_id, Schedule.enabled, Schedule.action == "quiet_hours"
         )
     )
-    return any(is_quiet(rule, now) for rule in rules)
+    return any(is_within(rule, now) for rule in rules)
 
 
 async def mark_ended(session, ids: list[int]) -> None:

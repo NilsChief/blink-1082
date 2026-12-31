@@ -21,7 +21,7 @@ const ACTIONS: Record<ScheduleAction, string> = {
   clock_sync: "Set the sign's clock",
 };
 const EXPLAIN: Record<ScheduleAction, string> = {
-  activate_playlist: "Starts the playlist at this time. It plays until another one starts or you stop it.",
+  activate_playlist: "Starts the playlist at this time. When it ends, the sign goes back to the playlist that played before, or goes dark. Without an end time, it plays until another one starts or you stop it.",
   quiet_hours: "The sign stays dark, except for alerts. The hours can run past midnight and count for the day they begin.",
   clock_sync: "Copies the server's time to the sign. Playlists with a clock already do this by themselves.",
 };
@@ -57,7 +57,7 @@ function ScheduleForm({
       playlist_id: null,
       days: ALL_DAYS,
       start_time: "08:00",
-      end_time: "07:00",
+      end_time: null,
       enabled: true,
     },
   );
@@ -91,7 +91,7 @@ function ScheduleForm({
               change({
                 action: action as ScheduleAction,
                 start_time: action === "quiet_hours" ? "22:00" : form.start_time,
-                end_time: form.end_time ?? "07:00",
+                end_time: action === "quiet_hours" ? (form.end_time ?? "07:00") : null,
               })
             }
           />
@@ -109,7 +109,7 @@ function ScheduleForm({
               onChange={(id) => change({ playlist_id: Number(id) })}
             />
           )}
-          <Field label={form.action === "quiet_hours" ? "Starts at" : "Time"}>
+          <Field label={form.action === "clock_sync" ? "Time" : "Starts at"}>
             {(id) => (
               <input
                 id={id}
@@ -121,16 +121,16 @@ function ScheduleForm({
               />
             )}
           </Field>
-          {form.action === "quiet_hours" && (
-            <Field label="Ends at">
+          {form.action !== "clock_sync" && (
+            <Field label={starts ? "Ends at (optional)" : "Ends at"}>
               {(id) => (
                 <input
                   id={id}
-                  required
+                  required={!starts}
                   type="time"
                   className={fieldStyle}
                   value={form.end_time?.slice(0, 5) ?? ""}
-                  onChange={(e) => change({ end_time: e.target.value })}
+                  onChange={(e) => change({ end_time: e.target.value || null })}
                 />
               )}
             </Field>

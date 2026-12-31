@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import datetime, time
 
-from app.protocol.packet import build_packet
+from app.protocol.commands import DARK, READ_RUN_TIMES, priority_running
+from app.protocol.packet import build_packet, parse_reply
 from app.services.alerts import BLANK, CLEAR, alert_body, bytes_left, shorten
-from app.services.schedule import is_due, is_quiet
+from app.services.schedule import is_due, is_within
 from app.transport.simulator import SimulatedSign
 
 
@@ -21,15 +22,15 @@ def at(day: int, hour: int, minute: int = 0) -> datetime:
 
 def test_quiet_hours_past_midnight_belong_to_the_day_they_begin():
     rule = Rule({"thu"}, time(22), time(7))
-    assert is_quiet(rule, at(31, 22)) and is_quiet(rule, datetime(2027, 1, 1, 6, 59))
-    assert not is_quiet(rule, at(31, 21, 59)) and not is_quiet(rule, datetime(2027, 1, 1, 7))
-    assert not is_quiet(rule, at(31, 3)) and not is_quiet(rule, at(30, 23))
+    assert is_within(rule, at(31, 22)) and is_within(rule, datetime(2027, 1, 1, 6, 59))
+    assert not is_within(rule, at(31, 21, 59)) and not is_within(rule, datetime(2027, 1, 1, 7))
+    assert not is_within(rule, at(31, 3)) and not is_within(rule, at(30, 23))
 
 
 def test_quiet_hours_within_a_day():
     rule = Rule({"thu"}, time(9), time(17))
-    assert is_quiet(rule, at(31, 9)) and not is_quiet(rule, at(31, 17))
-    assert not is_quiet(rule, at(30, 12))
+    assert is_within(rule, at(31, 9)) and not is_within(rule, at(31, 17))
+    assert not is_within(rule, at(30, 12))
 
 
 def test_due_once():
@@ -53,3 +54,13 @@ def test_alerts_fit_the_priority_file():
         sign.feed(build_packet(body))
         assert sign.status == 0x40 and sign.files["0"] == body[2:]
     assert sign.files["0"] == b""
+
+
+def test_the_sign_says_if_the_dark_text_runs():
+    sign = SimulatedSign()
+    sign.feed(build_packet(BLANK))
+    assert BLANK.endswith(DARK)
+    assert priority_running(parse_reply(sign.feed(build_packet(READ_RUN_TIMES)))) is True
+    sign.feed(build_packet(CLEAR))
+    assert priority_running(parse_reply(sign.feed(build_packet(READ_RUN_TIMES)))) is False
+    assert priority_running(b"E)?") is None

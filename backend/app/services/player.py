@@ -6,16 +6,35 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..models.tables import Image, Message, Module, Playlist, PlaylistItem, Schedule, Sign, utcnow
-from ..protocol.commands import Item, Picture, Program, Text, build_program, set_clock
+from ..models.tables import (
+    AppSetting,
+    Image,
+    Message,
+    Module,
+    Playlist,
+    PlaylistItem,
+    Schedule,
+    Sign,
+    utcnow,
+)
+from ..protocol.commands import (
+    Item,
+    Picture,
+    Program,
+    Text,
+    build_program,
+    run_files,
+    set_clock,
+    write_dark,
+)
 from ..protocol.styles import SOUNDS
 from .alerts import Overlay, mark_ended, quiet_now, wanted_overlay
 from .database import Database
 from .modules import ModuleService, current_parts, style_of
-from .schedule import is_due
+from .schedule import is_due, is_within
 from .signs import RETRY_DELAYS, Result, SignService, Target
 
 log = logging.getLogger("blink.player")
@@ -26,6 +45,8 @@ MODULE_ROOM = 1200
 # Failed modules are tried again after this long, or sooner if they run more often.
 MODULE_RETRY = timedelta(minutes=5)
 RESTART_GRACE = timedelta(minutes=2)
+# Settings that remember which timed playlists have started.
+STARTED = "playlist_started_"
 
 
 @dataclass
@@ -133,6 +154,7 @@ class Player:
     async def _tick(self) -> None:
         async with self._db.session() as session:
             await self._run_schedules(session)
+            await self._run_timed_playlists(session)
             for module in await session.scalars(select(Module).where(Module.enabled)):
                 if ("module", module.id) not in self._busy and self._is_due(module):
                     self._start("module", module.id, self._run_module(module))
@@ -160,7 +182,12 @@ class Player:
         rows = await session.execute(
             select(Schedule, Sign)
             .join(Sign, Schedule.sign_id == Sign.id)
-            .where(Schedule.enabled, Sign.enabled, Schedule.action != "quiet_hours")
+            .where(
+                Schedule.enabled,
+                Sign.enabled,
+                Schedule.action != "quiet_hours",
+                or_(Schedule.action == "clock_sync", Schedule.end_time.is_(None)),
+            )
             .order_by(Schedule.start_time)
         )
         for rule, sign in list(rows):
@@ -173,6 +200,93 @@ class Player:
                 await self._signs.record(target, "schedule", Result("info"), rule.name, rule.name)
             else:
                 self._start("clock", sign.id, self.set_clock(target, rule.name))
+
+    async def _run_timed_playlists(self, session) -> None:
+        """Start and end the playlists that have an end time.
+
+        A saved setting for each one that started holds the playlist that played before. So the
+        end also works after a restart, and stopping a playlist by hand does not start it again.
+        """
+        rows = await session.execute(
+            select(Schedule, Sign)
+            .join(Sign, Schedule.sign_id == Sign.id)
+            .where(Schedule.action == "activate_playlist", Schedule.end_time.is_not(None))
+            .order_by(Schedule.start_time, Schedule.id)
+        )
+        rules = {f"{STARTED}{rule.id}": (rule, sign) for rule, sign in rows}
+        started = {
+            row.setting_key: row
+            for row in await session.scalars(
+                select(AppSetting).where(
+                    AppSetting.setting_key.startswith(STARTED, autoescape=True)
+                )
+            )
+        }
+        playing = {
+            playlist.sign_id: playlist.id
+            for playlist in await session.scalars(select(Playlist).where(Playlist.is_active))
+        }
+        now = datetime.now()
+        ended = []
+        for key, row in list(started.items()):
+            rule, sign = rules.get(key, (None, None))
+            was = row.setting_value
+            same = rule and (was["sign"], was["playlist"]) == (sign.id, rule.playlist_id)
+            if same and rule.enabled and is_within(rule, now):
+                continue
+            del started[key]
+            before = was["before"]
+            await session.delete(row)
+            if not rule or not sign or was["sign"] != sign.id:
+                await session.commit()
+                continue
+            # Another schedule may have started on top of this one. It must not come back here.
+            for other in started.values():
+                value = other.setting_value
+                if (value["sign"], value["before"]) == (sign.id, was["playlist"]):
+                    other.setting_value = {**value, "before": before}
+            # Someone may have stopped it or started something else.
+            if playing.get(sign.id) != was["playlist"]:
+                await session.commit()
+                continue
+            if before is not None and not await session.get(Playlist, before):
+                before = None
+            await activate_playlist(session, sign.id, before)
+            self.restart(sign.id)
+            playing.pop(sign.id)
+            target = Target.of(sign)
+            await self._signs.record(target, "schedule ended", Result("info"), rule.name, rule.name)
+            if before is not None:
+                playing[sign.id] = before
+            elif sign.enabled:
+                ended.append((target, rule.name))
+        for key, (rule, sign) in rules.items():
+            if key in started or not (rule.enabled and sign.enabled and is_within(rule, now)):
+                continue
+            before = playing.get(sign.id)
+            if before == rule.playlist_id:
+                before = None
+            value = {"sign": sign.id, "playlist": rule.playlist_id, "before": before}
+            session.add(AppSetting(setting_key=key, setting_value=value))
+            await activate_playlist(session, sign.id, rule.playlist_id)
+            playing[sign.id] = rule.playlist_id
+            self.restart(sign.id)
+            await self._signs.record(
+                Target.of(sign), "schedule", Result("info"), rule.name, rule.name
+            )
+
+        for target, name in ended:
+            if target.id not in playing:
+                self._start("dark", target.id, self._go_dark(target, name))
+
+    async def _go_dark(self, target: Target, source: str) -> None:
+        await self._signs.send(
+            target,
+            [write_dark(), run_files()],
+            "The playlist ended, so the sign goes dark",
+            source,
+            action="playlist end",
+        )
 
     async def set_clock(self, target: Target, source: str) -> Result:
         return await self._signs.send(

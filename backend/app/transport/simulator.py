@@ -50,6 +50,9 @@ class SimulatedSign:
         elif body == b"F*":
             reply, self.status = b"E*" + bytes([self.status]), 0x40
             return self._reply(reply)
+        elif body == b"F)":
+            running = b"FF" if self.files.get("0") else b"FE"
+            return self._reply(b"E)0" + running + b"00AFF00")
         elif body == b'F"':
             used = sum(self.sizes.values())
             return self._reply(b'E"SIMULATEA01261200SFF7000,%04X' % (0x7000 - used))

@@ -30,12 +30,12 @@ class ScheduleIn(BaseModel):
             raise ValueError("Choose the playlist to start.")
         if self.action == "quiet_hours" and self.end_time is None:
             raise ValueError("Enter when the quiet hours end.")
-        if self.action == "quiet_hours" and self.end_time == self.start_time:
-            raise ValueError("Quiet hours can't start and end at the same time.")
+        if self.end_time == self.start_time:
+            raise ValueError("The start and the end can't be at the same time.")
         # Keep only what the action uses.
         if self.action != "activate_playlist":
             self.playlist_id = None
-        if self.action != "quiet_hours":
+        if self.action == "clock_sync":
             self.end_time = None
         return self
 
